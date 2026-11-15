@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -6,20 +7,6 @@ using UnityEngine.UI;
 public class GameManager : MonoBehaviour
 {
     public static GameManager Instance { get; private set; }
-
-    [Header("Health UI")]
-    [SerializeField] private Image healthFillImage; // ตั้ง Image Type = Filled ใน Inspector แล้วปรับ fillAmount (0-1) แทนการใช้ Slider
-    [SerializeField] private Text healthText;
-
-    [Header("Exp UI")]
-    [SerializeField] private Image expFillImage;
-    [SerializeField] private Text expText;
-
-    [Header("Level UI")]
-    [SerializeField] private Text levelText;
-
-    [Header("Gold UI")]
-    [SerializeField] private Text goldText;
 
     // ระบบ Currency (Gold) ก็เป็นสถานะรวมของเกมเหมือน Exp/Level: enemy แค่ "ดรอป" ให้ ไม่ได้ถือเงินเป็นของตัวเอง
     private int gold;
@@ -32,6 +19,16 @@ public class GameManager : MonoBehaviour
 
     public int Level => level;
     public int ExpToNextLevel => level * 100;
+
+    [SerializeField] private int StartLife = 3;
+    private int life;
+    public int Life { get { return life; } set { life = value; } }
+
+    public float respawnDelay = 5f;
+    private Vector3 checkPoint;
+
+    public Player player;
+
 
     private void Awake()
     {
@@ -46,16 +43,21 @@ public class GameManager : MonoBehaviour
 
     private void Start()
     {
-        UpdateExpUI(experiencePoints, ExpToNextLevel);
-        UpdateLevelUI(level);
-        UpdateGoldUI(gold);
+        player = FindAnyObjectByType<Player>();
+        checkPoint = player.transform.position;
+        life = StartLife;
+
+        UIManager.Instance.UpdateExpUI(experiencePoints, ExpToNextLevel);
+        UIManager.Instance.UpdateLevelUI(level);
+        UIManager.Instance.UpdateGoldUI(gold);
+        UIManager.Instance.UpdateLifeUI(life);
     }
 
     public void AddGold(int amount)
     {
         gold += amount;
         Debug.Log($"Gained {amount} gold. Total: {gold}");
-        UpdateGoldUI(gold);
+        UIManager.Instance.UpdateGoldUI(gold);
     }
 
     public void GainExperience(int exp)
@@ -63,8 +65,8 @@ public class GameManager : MonoBehaviour
         experiencePoints += exp;
         Debug.Log($"Player gained {exp} experience points.");
         CheckLevelUp();
-        UpdateExpUI(experiencePoints, ExpToNextLevel);
-        UpdateLevelUI(level);
+        UIManager.Instance.UpdateExpUI(experiencePoints, ExpToNextLevel);
+        UIManager.Instance.UpdateLevelUI(level);
     }
 
     private void CheckLevelUp()
@@ -77,43 +79,50 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    public void UpdateHealthUI(int currentHp, int maxHp)
+    public void OnPlayerDeath()
     {
-        if (healthFillImage != null && maxHp > 0)
+        life--;
+        if (life <= 0)
         {
-            healthFillImage.fillAmount = (float)currentHp / maxHp;
+            // GameOver
+            SetEnablePlayer(false);
+            UIManager.Instance.SetVisibleLosePenel(true);
         }
-        if (healthText != null)
+        else
         {
-            healthText.text = $"{currentHp} / {maxHp}";
+            StartCoroutine(Respawn());
+        }
+        UIManager.Instance.UpdateLifeUI(life);
+    }
+
+    private IEnumerator Respawn()
+    {
+        yield return new WaitForSeconds(respawnDelay);
+
+        if (player != null)
+        {
+            SetEnablePlayer(true);
+            player.RespawnAt(checkPoint);
         }
     }
 
-    public void UpdateExpUI(int currentExp, int expToNextLevel)
+    public void SetEnablePlayer(bool enable)
     {
-        if (expFillImage != null && expToNextLevel > 0)
+        if (player != null)
         {
-            expFillImage.fillAmount = (float)currentExp / expToNextLevel;
-        }
-        if (expText != null)
-        {
-            expText.text = $"{currentExp} / {expToNextLevel}";
+            player.enabled = enable;
         }
     }
 
-    public void UpdateLevelUI(int level)
+    public void SetCheckPoint(Vector3 pos)
     {
-        if (levelText != null)
-        {
-            levelText.text = $"Lv. {level}";
-        }
+        checkPoint = pos;
     }
 
-    public void UpdateGoldUI(int gold)
+    public void EnterWinZone()
     {
-        if (goldText != null)
-        {
-            goldText.text = $"Gold: {gold}";
-        }
+        // you Win!!
+        SetEnablePlayer(false);
+        UIManager.Instance.SetVisibleWinPenel(true);
     }
 }

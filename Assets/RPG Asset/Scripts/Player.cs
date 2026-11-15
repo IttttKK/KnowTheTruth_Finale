@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem.XR;
 
 public class Player : Character
 {
@@ -31,7 +32,7 @@ public class Player : Character
         animator = GetComponent<Animator>();
 
         // ตั้งค่า UI เลือดให้ตรงกับสถานะเริ่มต้นของ Player ตั้งแต่ตอนเข้าเกม (exp/level เริ่มต้นถูกตั้งค่าโดย GameManager เอง)
-        GameManager.Instance?.UpdateHealthUI(Hp, MaxHp);
+        UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
     }
     void Update()
     {
@@ -69,7 +70,7 @@ public class Player : Character
         {
             Interaction();
         }
-        if(Input.GetMouseButtonDown(0))
+        if (Input.GetMouseButtonDown(0))
         {
             RaycastHit hit;
             if (Physics.Raycast(transform.position + transform.up * 0.8f, transform.forward, out hit, attackRange))
@@ -177,7 +178,7 @@ public class Player : Character
     public override void TakeDamage(int damage, Character attacker)
     {
         base.TakeDamage(damage, attacker);
-        GameManager.Instance?.UpdateHealthUI(Hp, MaxHp);
+        UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
         if (Hp > 0)
         {
             animator.SetTrigger("Hit");
@@ -188,9 +189,27 @@ public class Player : Character
         }
     }
 
+    public override void Die(Character attacker)
+    {
+        Debug.Log($"{IdentityName} has died.");
+        this.enabled = false;
+        GameManager.Instance.OnPlayerDeath();
+    }
+
     public override void Heal(int amount)
     {
         base.Heal(amount);
-        GameManager.Instance?.UpdateHealthUI(Hp, MaxHp);
+        UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
+    }
+
+    public void RespawnAt(Vector3 pos)
+    {
+        Debug.Log("Player Respawn!!");
+        Heal(MaxHp);
+        controller.enabled = false;
+        transform.position = pos;
+        transform.rotation = Quaternion.identity;
+        animator.SetBool("isDead", false);
+        controller.enabled = true;
     }
 }

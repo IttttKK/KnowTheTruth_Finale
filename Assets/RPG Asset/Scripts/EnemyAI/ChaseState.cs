@@ -17,7 +17,7 @@ public class ChaseState : EnemyState
         Vector3 playerPosition = enemy.Player.transform.position;
         float distance = Vector3.Distance(enemy.transform.position, playerPosition);
 
-        if (distance > enemy.VisionRange)
+        if (distance > enemy.VisionRange || enemy.Player.Hp <= 0)
         {
             // ให้ Enemy เลือกเองว่าจะกลับไปยืนเฉยๆ หรือไป patrol ต่อ (ตั้งค่าได้ทีละตัวใน Inspector)
             enemy.TransitionTo(enemy.CreateLostSightState());
