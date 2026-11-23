@@ -20,6 +20,8 @@ public class Character : Identity, IDamageable
         set { hp = Mathf.Clamp(value, 0, maxHp); }
     }
 
+    public bool IsDead => hp <= 0;
+
     protected virtual void Start()
     {
         Hp = MaxHp;
@@ -27,6 +29,8 @@ public class Character : Identity, IDamageable
 
     public virtual void TakeDamage(int damage, Character attacker)
     {
+        if (IsDead) return; // ตายแล้วไม่รับดาเมจซ้ำ กัน Die() ถูกเรียกหลายรอบ
+
         int effectiveDamage = Mathf.Max(damage - defensePoints, 0);
         Hp -= effectiveDamage;
         if (Hp <= 0)
@@ -44,7 +48,7 @@ public class Character : Identity, IDamageable
         }
         Debug.Log($"{IdentityName} has died.");
         this.enabled = false; // Disable the character's script to prevent further actions
-        Destroy(gameObject,3); // Remove the character from the scene after 3 seconds
+        Destroy(gameObject, 3); // Remove the character from the scene after 3 seconds
     }
     public virtual void Heal(int amount)
     {

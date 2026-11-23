@@ -1,20 +1,57 @@
+using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem.XR;
 
 public class Player : Character
 {
-    [SerializeField] private float attackRange = 2f;
+    [Header("Movement")]
     [SerializeField] private float movementSpeed = 5f;
     [SerializeField] private float rotationSpeed = 15f;
+    [SerializeField] private float gravity = -19.62f;
+    [SerializeField] private float jumpHeight = 1.5f;
+
+    [Header("Interaction")]
     [SerializeField] private float interactRange = 2f;
     [SerializeField] private LayerMask interactableLayer;
 
+    [Header("Combat — เล็งด้วยเมาส์ + ตีเป็นวงกว้างหน้าตัว")]
+    [SerializeField] private float attackRange = 2f;
+    [SerializeField, Range(10f, 360f)] private float attackAngle = 100f; // องศารวมของวงตี (ซ้าย+ขวา)
+    [SerializeField] private float attackCooldown = 0.5f;
+    [SerializeField] private float aimLockDuration = 0.25f; // หลังตีให้ตัวละครหันตามเมาส์ค้างไว้ ไม่ถูกดึงกลับไปหันตามทิศเดิน
+    [SerializeField] private LayerMask attackLayers = ~0;
+    [Tooltip("เปิด = ตัวละครหันตามเมาส์ตลอด (แบบ twin-stick), ปิด = หันตามทิศเดิน และหันตามเมาส์เฉพาะตอนตี")]
+    [SerializeField] private bool alwaysFaceMouse = false;
+
+    [Header("Dodge Roll")]
+    [SerializeField] private KeyCode dodgeKey = KeyCode.LeftShift;
+    [SerializeField] private float dodgeDistance = 4f;
+    [SerializeField] private float dodgeDuration = 0.35f;
+    [SerializeField] private float dodgeCooldown = 1f;
+    [Tooltip("สัดส่วนของเวลากลิ้งที่เป็นอมตะ (i-frame) นับจากจุดเริ่ม")]
+    [SerializeField, Range(0f, 1f)] private float invincibleRatio = 0.8f;
+    [Tooltip("ชื่อ Trigger ใน Animator (ไม่มีก็ได้ จะข้ามไปเอง)")]
+    [SerializeField] private string dodgeTrigger = "Roll";
+
     private CharacterController controller;
     private Animator animator;
-    [SerializeField] private float gravity = -19.62f;
-    [SerializeField] private float jumpHeight = 1.5f;
     private Vector3 velocity;
     private bool isGrounded;
+
+    // combat state
+    private float nextAttackTime;
+    private float facingLockUntil;
+    private readonly HashSet<IDamageable> hitTargets = new HashSet<IDamageable>();
+
+    // dodge state
+    private bool isDodging;
+    private float dodgeEndTime;
+    private float nextDodgeTime;
+    private float invincibleUntil;
+    private Vector3 dodgeDirection;
+    private bool hasDodgeTrigger;
+
+    public bool IsDodging => isDodging;
+    public bool IsInvincible => Time.time < invincibleUntil;
 
     [Header("Equipment")]
     [SerializeField] private Transform weaponSocket; // จุดยึดที่มือขวา (child ของ bone มือขวา)
@@ -30,10 +67,12 @@ public class Player : Character
         Debug.Log($"{IdentityName} has entered the game!");
         controller = GetComponent<CharacterController>();
         animator = GetComponent<Animator>();
+        hasDodgeTrigger = HasAnimatorParameter(dodgeTrigger);
 
         // ตั้งค่า UI เลือดให้ตรงกับสถานะเริ่มต้นของ Player ตั้งแต่ตอนเข้าเกม (exp/level เริ่มต้นถูกตั้งค่าโดย GameManager เอง)
         UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
     }
+
     void Update()
     {
         Vector3 currentVelocity = velocity;
@@ -49,12 +88,25 @@ public class Player : Character
             velocity = currentVelocity;
         }
 
+        // ระหว่างกลิ้ง: ล็อกการควบคุมทั้งหมด (เดิน/ตี/กระโดด/โต้ตอบ) จนกว่าจะกลิ้งเสร็จ
+        if (isDodging)
+        {
+            UpdateDodge();
+            return;
+        }
+
         float moveX = Input.GetAxisRaw("Horizontal");
         float moveZ = Input.GetAxisRaw("Vertical");
         Vector3 moveDirection = new Vector3(moveX, 0f, moveZ).normalized;
 
+        if (Input.GetKeyDown(dodgeKey) && TryStartDodge(moveDirection))
+        {
+            return;
+        }
+
         Movement(moveDirection);
-        Turn(moveDirection);
+        HandleFacing(moveDirection);
+
         if (Input.GetButtonDown("Jump"))
         {
             if (isGrounded)
@@ -70,25 +122,20 @@ public class Player : Character
         {
             Interaction();
         }
-        if (Input.GetMouseButtonDown(0))
+        if (Input.GetMouseButton(0)) // กดค้างได้ ตีซ้ำตาม cooldown
         {
-            RaycastHit hit;
-            if (Physics.Raycast(transform.position + transform.up * 0.8f, transform.forward, out hit, attackRange))
-            {
-                IDamageable target = hit.collider.GetComponent<IDamageable>();
-                if (target != null)
-                {
-                    animator.SetTrigger("Attack");
-                    Attack(target);
-                }
-            }
+            TryAttack();
         }
     }
+
+    // ---------- Movement ----------
+
     public void Movement(Vector3 moveDirection)
     {
         controller.Move(moveDirection * movementSpeed * Time.deltaTime);
         animator.SetFloat("MoveSpeed", moveDirection.magnitude);
     }
+
     public void Turn(Vector3 moveDirection)
     {
         if (moveDirection != Vector3.zero)
@@ -97,6 +144,22 @@ public class Player : Character
             transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
         }
     }
+
+    private void HandleFacing(Vector3 moveDirection)
+    {
+        if (Time.time < facingLockUntil) return; // เพิ่งตี: คงทิศที่หันตามเมาส์ไว้ก่อน
+
+        if (alwaysFaceMouse)
+        {
+            Quaternion target = Quaternion.LookRotation(GetAimDirection());
+            transform.rotation = Quaternion.Slerp(transform.rotation, target, rotationSpeed * Time.deltaTime);
+        }
+        else
+        {
+            Turn(moveDirection);
+        }
+    }
+
     public void Jump()
     {
         Vector3 currentVelocity = velocity;
@@ -104,13 +167,127 @@ public class Player : Character
         velocity = currentVelocity;
         animator.SetTrigger("Jump");
     }
+
+    // ---------- Aiming ----------
+
+    // ทิศจากตัวผู้เล่นไปยังตำแหน่งเมาส์บนพื้น (ระนาบแนวนอนที่ระดับเท้า) ไม่เอาแกน Y
+    private Vector3 GetAimDirection()
+    {
+        Camera cam = Camera.main;
+        if (cam != null)
+        {
+            Plane groundPlane = new Plane(Vector3.up, new Vector3(0f, transform.position.y, 0f));
+            Ray ray = cam.ScreenPointToRay(Input.mousePosition);
+            if (groundPlane.Raycast(ray, out float enter))
+            {
+                Vector3 direction = ray.GetPoint(enter) - transform.position;
+                direction.y = 0f;
+                if (direction.sqrMagnitude > 0.01f)
+                {
+                    return direction.normalized;
+                }
+            }
+        }
+        return FlatForward();
+    }
+
+    private Vector3 FlatForward()
+    {
+        Vector3 forward = transform.forward;
+        forward.y = 0f;
+        return forward.sqrMagnitude > 0.0001f ? forward.normalized : Vector3.forward;
+    }
+
+    // ---------- Combat ----------
+
+    private void TryAttack()
+    {
+        if (Time.time < nextAttackTime) return;
+        nextAttackTime = Time.time + attackCooldown;
+
+        // หันไปทางเมาส์ทันทีแล้วล็อกทิศไว้ช่วงสั้นๆ ให้ภาพตรงกับทิศที่ตีจริง
+        Vector3 aim = GetAimDirection();
+        transform.rotation = Quaternion.LookRotation(aim);
+        facingLockUntil = Time.time + aimLockDuration;
+
+        animator.SetTrigger("Attack");
+
+        // ตีเป็นวงกว้าง: หาทุกอย่างในรัศมี แล้วกรองเฉพาะที่อยู่ในมุมหน้าตัว (ตีได้หลายเป้าหมายพร้อมกัน)
+        Vector3 origin = transform.position + transform.up * 0.8f;
+        Collider[] colliders = Physics.OverlapSphere(origin, attackRange, attackLayers, QueryTriggerInteraction.Ignore);
+
+        hitTargets.Clear();
+        foreach (Collider col in colliders)
+        {
+            if (col.transform.IsChildOf(transform)) continue; // ไม่ตีตัวเอง/อาวุธที่ถือ
+
+            IDamageable target = col.GetComponentInParent<IDamageable>();
+            if (target == null) continue;
+
+            Vector3 toTarget = col.ClosestPointOnBounds(origin) - origin;
+            toTarget.y = 0f;
+            if (toTarget.sqrMagnitude > 0.0001f && Vector3.Angle(aim, toTarget) > attackAngle * 0.5f) continue;
+
+            if (!hitTargets.Add(target)) continue; // เป้าหมายที่มีหลาย collider โดนครั้งเดียว
+
+            Attack(target);
+        }
+    }
+
+    // ---------- Dodge Roll ----------
+
+    private bool TryStartDodge(Vector3 moveDirection)
+    {
+        if (!isGrounded || Time.time < nextDodgeTime) return false;
+
+        // กลิ้งไปทางที่กดเดินอยู่ ถ้าไม่ได้กดอะไรให้กลิ้งไปข้างหน้า
+        dodgeDirection = moveDirection != Vector3.zero ? moveDirection : FlatForward();
+
+        isDodging = true;
+        dodgeEndTime = Time.time + dodgeDuration;
+        invincibleUntil = Time.time + dodgeDuration * invincibleRatio;
+        nextDodgeTime = Time.time + dodgeCooldown;
+
+        transform.rotation = Quaternion.LookRotation(dodgeDirection);
+        if (hasDodgeTrigger)
+        {
+            animator.SetTrigger(dodgeTrigger);
+        }
+        return true;
+    }
+
+    private void UpdateDodge()
+    {
+        if (Time.time >= dodgeEndTime)
+        {
+            isDodging = false;
+            return;
+        }
+
+        float dodgeSpeed = dodgeDistance / Mathf.Max(dodgeDuration, 0.01f);
+        controller.Move(dodgeDirection * dodgeSpeed * Time.deltaTime);
+    }
+
+    private bool HasAnimatorParameter(string parameterName)
+    {
+        if (animator == null || string.IsNullOrEmpty(parameterName)) return false;
+
+        foreach (AnimatorControllerParameter parameter in animator.parameters)
+        {
+            if (parameter.name == parameterName) return true;
+        }
+        return false;
+    }
+
+    // ---------- Interaction ----------
+
     void Interaction()
     {
         RaycastHit hit;
         if (Physics.Raycast(transform.position + transform.up * 0.8f, transform.forward, out hit, interactRange, interactableLayer))
         {
             Debug.Log("Interacted with: " + hit.collider.name);
-            IInteractable interactable = hit.collider.GetComponent<IInteractable>();
+            IInteractable interactable = hit.collider.GetComponentInParent<IInteractable>();
             if (interactable != null)
             {
                 interactable.Use(this);
@@ -120,9 +297,19 @@ public class Player : Character
 
     private void OnDrawGizmosSelected()
     {
+        Vector3 origin = transform.position + transform.up * 0.8f;
+
         Gizmos.color = Color.yellow;
-        Gizmos.DrawRay(transform.position + transform.up * 0.8f, transform.forward * interactRange);
+        Gizmos.DrawRay(origin, transform.forward * interactRange);
+
+        // ขอบวงตี (แดง): ใช้ปรับ attackRange / attackAngle ให้เหมาะ
+        Gizmos.color = Color.red;
+        Vector3 forward = transform.forward;
+        Gizmos.DrawRay(origin, Quaternion.AngleAxis(-attackAngle * 0.5f, Vector3.up) * forward * attackRange);
+        Gizmos.DrawRay(origin, Quaternion.AngleAxis(attackAngle * 0.5f, Vector3.up) * forward * attackRange);
     }
+
+    // ---------- Equipment ----------
 
     public void Equip(EquipmentSO equipment)
     {
@@ -175,8 +362,14 @@ public class Player : Character
         return model;
     }
 
+    // ---------- Damage / Life ----------
+
     public override void TakeDamage(int damage, Character attacker)
     {
+        // ตายแล้วไม่รับดาเมจซ้ำ ไม่งั้น Die() -> OnPlayerDeath() จะถูกเรียกซ้ำและหัก Life เกิน
+        // และช่วงกลิ้ง (i-frame) หลบดาเมจได้
+        if (IsDead || IsInvincible) return;
+
         base.TakeDamage(damage, attacker);
         UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
         if (Hp > 0)
@@ -193,7 +386,7 @@ public class Player : Character
     {
         Debug.Log($"{IdentityName} has died.");
         this.enabled = false;
-        GameManager.Instance.OnPlayerDeath();
+        GameManager.Instance?.OnPlayerDeath();
     }
 
     public override void Heal(int amount)
@@ -207,8 +400,16 @@ public class Player : Character
         Debug.Log("Player Respawn!!");
         Heal(MaxHp);
         controller.enabled = false;
-        transform.position = pos;
-        transform.rotation = Quaternion.identity;
+        transform.SetPositionAndRotation(pos, Quaternion.identity);
+        velocity = Vector3.zero; // ล้างความเร็วเดิม กันตกหรือกระเด็นต่อหลังเกิดใหม่
+
+        // ล้างสถานะต่อสู้/กลิ้งที่อาจค้างจากตอนตาย
+        isDodging = false;
+        invincibleUntil = 0f;
+        nextAttackTime = 0f;
+        nextDodgeTime = 0f;
+        facingLockUntil = 0f;
+
         animator.SetBool("isDead", false);
         controller.enabled = true;
     }

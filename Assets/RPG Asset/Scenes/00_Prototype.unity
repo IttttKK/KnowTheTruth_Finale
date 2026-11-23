@@ -1511,7 +1511,6 @@ MonoBehaviour:
   attackCooldown: 1e+10
   lostSightBehavior: 0
   patrolPoints: []
-  deathSound: {fileID: 0}
 --- !u!195 &815765283
 NavMeshAgent:
   m_ObjectHideFlags: 0
@@ -2052,7 +2051,6 @@ GameObject:
   m_Component:
   - component: {fileID: 1147899378}
   - component: {fileID: 1147899377}
-  - component: {fileID: 1147899380}
   - component: {fileID: 1147899379}
   m_Layer: 0
   m_Name: GameManager
@@ -2073,10 +2071,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cc626d9560d2e5d48a53b7f89a94db98, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  startingLives: 3
-  respawnDelay: 2
-  winSound: {fileID: 0}
-  gameOverSound: {fileID: 0}
+  StartLife: 3
+  respawnDelay: 5
+  player: {fileID: 1869326417}
 --- !u!4 &1147899378
 Transform:
   m_ObjectHideFlags: 0
@@ -2101,21 +2098,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1147899376}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b47e743ab8939cc4da64027e5ed0d766, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  sfxVolume: 1
-  musicVolume: 0.5
---- !u!114 &1147899380
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1147899376}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 315a2b3b7333c8447a544f23fe8851bf, type: 3}
+  m_Script: {fileID: 11500000, guid: 1a75e3d163ad15d40b137f8779d91fcb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   healthFillImage: {fileID: 1544001666}
@@ -2124,9 +2107,9 @@ MonoBehaviour:
   expText: {fileID: 1163640865}
   levelText: {fileID: 455238388}
   goldText: {fileID: 1293062217}
-  livesText: {fileID: 1756507329}
+  lifeText: {fileID: 1756507329}
   winPanel: {fileID: 2140800360}
-  gameOverPanel: {fileID: 607543597}
+  losePanel: {fileID: 607543597}
 --- !u!1 &1152911185
 GameObject:
   m_ObjectHideFlags: 0
@@ -2188,8 +2171,8 @@ MonoBehaviour:
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
-  m_FillMethod: 4
-  m_FillAmount: 0.5
+  m_FillMethod: 0
+  m_FillAmount: 1
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
@@ -3793,7 +3776,6 @@ MonoBehaviour:
   - {fileID: 1463372899}
   - {fileID: 51480390}
   - {fileID: 289521274}
-  deathSound: {fileID: 0}
 --- !u!195 &1296246774
 NavMeshAgent:
   m_ObjectHideFlags: 0
@@ -4023,7 +4005,6 @@ MonoBehaviour:
   attackCooldown: 1e+10
   lostSightBehavior: 0
   patrolPoints: []
-  deathSound: {fileID: 0}
 --- !u!195 &1370275308
 NavMeshAgent:
   m_ObjectHideFlags: 0
@@ -4504,8 +4485,8 @@ MonoBehaviour:
   m_Type: 3
   m_PreserveAspect: 0
   m_FillCenter: 1
-  m_FillMethod: 4
-  m_FillAmount: 0.5
+  m_FillMethod: 0
+  m_FillAmount: 1
   m_FillClockwise: 1
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
@@ -4767,7 +4748,6 @@ MonoBehaviour:
   attackCooldown: 1e+10
   lostSightBehavior: 0
   patrolPoints: []
-  deathSound: {fileID: 0}
 --- !u!195 &1721614474
 NavMeshAgent:
   m_ObjectHideFlags: 0
@@ -5477,9 +5457,6 @@ MonoBehaviour:
   shieldSocket: {fileID: 1869326415}
   equippedWeapon: {fileID: 0}
   equippedShield: {fileID: 0}
-  attackSound: {fileID: 0}
-  hitSound: {fileID: 0}
-  deathSound: {fileID: 0}
 --- !u!114 &1869326418
 MonoBehaviour:
   m_ObjectHideFlags: 0
