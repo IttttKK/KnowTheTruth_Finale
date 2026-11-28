@@ -9,7 +9,7 @@ public class PatrolState : EnemyState
 
     public override void Enter()
     {
-        if (enemy.PatrolPoints == null || enemy.PatrolPoints.Length == 0)
+        if (!enemy.HasPatrolPoints)
         {
             // ไม่ได้ตั้งจุด patrol ไว้ กันพังด้วยการกลับไปยืนเฉยๆ ที่จุดเกิดแทน
             Debug.LogWarning($"{enemy.name} is set to Patrol but has no PatrolPoints assigned.");
@@ -25,19 +25,15 @@ public class PatrolState : EnemyState
 
     public override void Tick(float deltaTime)
     {
-        if (enemy.Player != null)
+        if (enemy.CanSeePlayer())
         {
-            float distanceToPlayer = Vector3.Distance(enemy.transform.position, enemy.Player.transform.position);
-            if (distanceToPlayer <= enemy.VisionRange)
-            {
-                enemy.TransitionTo(new ChaseState(enemy));
-                return;
-            }
+            enemy.TransitionTo(new ChaseState(enemy));
+            return;
         }
 
-        if (!enemy.Agent.pathPending && enemy.Agent.remainingDistance <= enemy.Agent.stoppingDistance)
+        if (enemy.HasReachedDestination())
         {
-            currentPointIndex = (currentPointIndex + 1) % enemy.PatrolPoints.Length;
+            currentPointIndex = NextValidIndex();
             enemy.Agent.SetDestination(enemy.PatrolPoints[currentPointIndex].position);
         }
     }
@@ -49,6 +45,8 @@ public class PatrolState : EnemyState
 
         for (int i = 0; i < enemy.PatrolPoints.Length; i++)
         {
+            if (enemy.PatrolPoints[i] == null) continue; // ข้ามช่องที่ลืมลาก Transform ใส่
+
             float distance = Vector3.Distance(enemy.transform.position, enemy.PatrolPoints[i].position);
             if (distance < closestDistance)
             {
@@ -58,5 +56,17 @@ public class PatrolState : EnemyState
         }
 
         return closestIndex;
+    }
+
+    // หาจุดถัดไปที่ไม่ใช่ null (Enter() เช็คแล้วว่ามีอย่างน้อย 1 จุด)
+    private int NextValidIndex()
+    {
+        int length = enemy.PatrolPoints.Length;
+        for (int step = 1; step <= length; step++)
+        {
+            int index = (currentPointIndex + step) % length;
+            if (enemy.PatrolPoints[index] != null) return index;
+        }
+        return currentPointIndex;
     }
 }

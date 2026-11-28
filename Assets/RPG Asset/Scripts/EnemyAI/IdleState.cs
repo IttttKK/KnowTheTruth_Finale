@@ -1,5 +1,3 @@
-using UnityEngine;
-
 public class IdleState : EnemyState
 {
     public IdleState(Enemy enemy) : base(enemy) { }
@@ -12,10 +10,7 @@ public class IdleState : EnemyState
 
     public override void Tick(float deltaTime)
     {
-        if (enemy.Player == null) return;
-
-        float distance = Vector3.Distance(enemy.transform.position, enemy.Player.transform.position);
-        if (distance <= enemy.VisionRange)
+        if (enemy.CanSeePlayer())
         {
             enemy.TransitionTo(new ChaseState(enemy));
         }

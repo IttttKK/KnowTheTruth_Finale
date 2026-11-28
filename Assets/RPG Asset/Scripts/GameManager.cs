@@ -1,9 +1,8 @@
 using System.Collections;
 using UnityEngine;
-using UnityEngine.UI;
 
-// Singleton: มี instance เดียวในเกม ให้ Player/Enemy/ระบบอื่นเรียกอัปเดต UI ได้จาก GameManager.Instance
-// โดยไม่ต้องลาก reference ของ UI ไปส่งต่อกันไปมาระหว่าง object
+// Singleton: มี instance เดียวในเกม ให้ Player/Enemy/ระบบอื่นเรียกได้จาก GameManager.Instance
+// ส่วนการแสดงผล UI ทั้งหมดอยู่ที่ UIManager
 public class GameManager : MonoBehaviour
 {
     public static GameManager Instance { get; private set; }
@@ -29,6 +28,9 @@ public class GameManager : MonoBehaviour
 
     public Player player;
 
+    // เกมจบแล้ว (ชนะหรือแพ้) กัน OnPlayerDeath/EnterWinZone ทำงานซ้ำหรือสลับผลกันเอง
+    private bool isGameEnded;
+    public bool IsGameEnded => isGameEnded;
 
     private void Awake()
     {
@@ -44,20 +46,27 @@ public class GameManager : MonoBehaviour
     private void Start()
     {
         player = FindAnyObjectByType<Player>();
-        checkPoint = player.transform.position;
+        if (player != null)
+        {
+            checkPoint = player.transform.position;
+        }
+        else
+        {
+            Debug.LogWarning("GameManager: no Player found in the scene.");
+        }
         life = StartLife;
 
-        UIManager.Instance.UpdateExpUI(experiencePoints, ExpToNextLevel);
-        UIManager.Instance.UpdateLevelUI(level);
-        UIManager.Instance.UpdateGoldUI(gold);
-        UIManager.Instance.UpdateLifeUI(life);
+        UIManager.Instance?.UpdateExpUI(experiencePoints, ExpToNextLevel);
+        UIManager.Instance?.UpdateLevelUI(level);
+        UIManager.Instance?.UpdateGoldUI(gold);
+        UIManager.Instance?.UpdateLifeUI(life);
     }
 
     public void AddGold(int amount)
     {
         gold += amount;
         Debug.Log($"Gained {amount} gold. Total: {gold}");
-        UIManager.Instance.UpdateGoldUI(gold);
+        UIManager.Instance?.UpdateGoldUI(gold);
     }
 
     public void GainExperience(int exp)
@@ -65,8 +74,8 @@ public class GameManager : MonoBehaviour
         experiencePoints += exp;
         Debug.Log($"Player gained {exp} experience points.");
         CheckLevelUp();
-        UIManager.Instance.UpdateExpUI(experiencePoints, ExpToNextLevel);
-        UIManager.Instance.UpdateLevelUI(level);
+        UIManager.Instance?.UpdateExpUI(experiencePoints, ExpToNextLevel);
+        UIManager.Instance?.UpdateLevelUI(level);
     }
 
     private void CheckLevelUp()
@@ -81,29 +90,31 @@ public class GameManager : MonoBehaviour
 
     public void OnPlayerDeath()
     {
-        life--;
+        if (isGameEnded) return;
+
+        life = Mathf.Max(life - 1, 0);
         if (life <= 0)
         {
             // GameOver
+            isGameEnded = true;
             SetEnablePlayer(false);
-            UIManager.Instance.SetVisibleLosePenel(true);
+            UIManager.Instance?.SetVisibleLosePenel(true);
         }
         else
         {
             StartCoroutine(Respawn());
         }
-        UIManager.Instance.UpdateLifeUI(life);
+        UIManager.Instance?.UpdateLifeUI(life);
     }
 
     private IEnumerator Respawn()
     {
         yield return new WaitForSeconds(respawnDelay);
 
-        if (player != null)
-        {
-            SetEnablePlayer(true);
-            player.RespawnAt(checkPoint);
-        }
+        if (isGameEnded || player == null) yield break;
+
+        SetEnablePlayer(true);
+        player.RespawnAt(checkPoint);
     }
 
     public void SetEnablePlayer(bool enable)
@@ -121,8 +132,11 @@ public class GameManager : MonoBehaviour
 
     public void EnterWinZone()
     {
+        if (isGameEnded) return;
+
         // you Win!!
+        isGameEnded = true;
         SetEnablePlayer(false);
-        UIManager.Instance.SetVisibleWinPenel(true);
+        UIManager.Instance?.SetVisibleWinPenel(true);
     }
 }

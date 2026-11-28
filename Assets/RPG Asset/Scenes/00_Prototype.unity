@@ -2137,7 +2137,7 @@ RectTransform:
   m_GameObject: {fileID: 1152911185}
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 0.9749785, y: 0.8697439, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1283836103}
@@ -2160,7 +2160,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 0.36642623, g: 0.645283, b: 0.21793514, a: 1}
+  m_Color: {r: 0.64705884, g: 0.55793214, b: 0.21960783, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -2588,7 +2588,7 @@ RectTransform:
   m_GameObject: {fileID: 1209660889}
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 0.80557, y: 0.80557, z: 0.80557}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1756507328}
@@ -2596,7 +2596,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -765.31, y: 387.15}
+  m_AnchoredPosition: {x: -513, y: 438}
   m_SizeDelta: {x: 36.872, y: 36.872}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1209660891
@@ -2739,7 +2739,7 @@ RectTransform:
   m_GameObject: {fileID: 1283836102}
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 1.129854, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1152911186}
@@ -2748,7 +2748,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 77.649, y: -50.1}
+  m_AnchoredPosition: {x: 2, y: -1064}
   m_SizeDelta: {x: -197.21, y: 41.1669}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1283836104
@@ -4213,7 +4213,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 478.3, y: -102.6}
+  m_AnchoredPosition: {x: 478.3, y: -44}
   m_SizeDelta: {x: 604.0925, y: 41.16687}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1476497120
@@ -4451,7 +4451,7 @@ RectTransform:
   m_GameObject: {fileID: 1544001664}
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 0.96272, y: 0.78886, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 1476497119}
@@ -4645,7 +4645,7 @@ RectTransform:
   m_GameObject: {fileID: 1653370312}
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 0.78786, y: 0.78786, z: 0.78786}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1293062216}
@@ -4653,7 +4653,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -904, y: 325}
+  m_AnchoredPosition: {x: -751, y: 439}
   m_SizeDelta: {x: 73.7073, y: 73.7073}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1653370314
@@ -5440,19 +5440,32 @@ MonoBehaviour:
   identityName: ZeRo
   positionX: 0
   positionZ: 0
-  maxHp: 10000000
-  hp: 10000000
+  maxHp: 100
+  hp: 100
   attackPoints: 10
   defensePoints: 5
-  attackRange: 2
   movementSpeed: 5
   rotationSpeed: 15
+  gravity: -19.62
+  jumpHeight: 1.5
   interactRange: 2
   interactableLayer:
     serializedVersion: 2
     m_Bits: 4294967295
-  gravity: -19.62
-  jumpHeight: 1.5
+  attackRange: 2
+  attackAngle: 100
+  attackCooldown: 0.5
+  aimLockDuration: 0.25
+  attackLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  alwaysFaceMouse: 1
+  dodgeKey: 304
+  dodgeDistance: 4
+  dodgeDuration: 0.35
+  dodgeCooldown: 1
+  invincibleRatio: 0.8
+  dodgeTrigger: Roll
   weaponSocket: {fileID: 1869326416}
   shieldSocket: {fileID: 1869326415}
   equippedWeapon: {fileID: 0}

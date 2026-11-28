@@ -1,35 +1,31 @@
-using UnityEngine;
-
 public class AttackState : EnemyState
 {
-    private float cooldownTimer;
-
     public AttackState(Enemy enemy) : base(enemy) { }
 
     public override void Enter()
     {
         enemy.Agent.isStopped = true;
         enemy.SetMovementState(0);
-        cooldownTimer = 0f;
-        enemy.PerformAttack(); // โจมตีทันทีตอนเข้าระยะ
+        // ตี "ทันที" ได้เฉพาะเมื่อ cooldown พร้อม (cooldown เก็บไว้ใน Enemy จึงไม่ถูกรีเซ็ตเวลาเปลี่ยน state)
+        enemy.TryAttack();
     }
 
     public override void Tick(float deltaTime)
     {
-        if (enemy.Player == null) return;
+        if (!enemy.IsPlayerTargetable)
+        {
+            enemy.TransitionTo(enemy.CreateLostSightState());
+            return;
+        }
 
-        float distance = Vector3.Distance(enemy.transform.position, enemy.Player.transform.position);
-        if (distance > enemy.AttackRange)
+        // ใช้ระยะ "เลิกโจมตี" ที่ใหญ่กว่าระยะเริ่มโจมตีเล็กน้อย กันสลับ Attack/Chase ถี่ๆ ที่ขอบระยะ
+        if (enemy.DistanceToPlayer() > enemy.AttackExitRange)
         {
             enemy.TransitionTo(new ChaseState(enemy));
             return;
         }
 
-        cooldownTimer += deltaTime;
-        if (cooldownTimer >= enemy.AttackCooldown)
-        {
-            enemy.PerformAttack();
-            cooldownTimer = 0f;
-        }
+        enemy.FacePlayer(deltaTime);
+        enemy.TryAttack();
     }
 }

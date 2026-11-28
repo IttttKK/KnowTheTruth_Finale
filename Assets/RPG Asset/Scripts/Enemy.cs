@@ -18,6 +18,11 @@ public class Enemy : Character
     [SerializeField] private float visionRange = 6f;
     [SerializeField] private float attackRange = 1.5f;
     [SerializeField] private float attackCooldown = 1.5f;
+    [Tooltip("ตัวคูณระยะ 'เลิก' ไล่/โจมตี เทียบกับระยะ 'เริ่ม' (กันสลับ state ถี่ๆ ที่ขอบระยะ)")]
+    [SerializeField, Min(1f)] private float rangeHysteresis = 1.2f;
+    [SerializeField] private float turnSpeed = 10f;
+    [Tooltip("เปิดแล้วคิดระยะเฉพาะแนวราบ (ไม่นับความสูง) เหมาะกับเกม top-down")]
+    [SerializeField] private bool ignoreHeight = false;
 
     [Header("Lost Sight Behavior")]
     [SerializeField] private LostSightBehavior lostSightBehavior = LostSightBehavior.StandStill;
@@ -28,6 +33,7 @@ public class Enemy : Character
     private Player player;
     private Vector3 spawnPosition;
     private EnemyState currentState;
+    private float lastAttackTime = float.NegativeInfinity; // เก็บไว้ที่ Enemy เพื่อให้ cooldown ไม่ถูกรีเซ็ตตอนเปลี่ยน state
 
     public NavMeshAgent Agent => agent;
     public Player Player => player;
@@ -35,7 +41,22 @@ public class Enemy : Character
     public float VisionRange => visionRange;
     public float AttackRange => attackRange;
     public float AttackCooldown => attackCooldown;
+    public float LoseSightRange => visionRange * rangeHysteresis;
+    public float AttackExitRange => attackRange * rangeHysteresis;
     public Transform[] PatrolPoints => patrolPoints;
+
+    public bool HasPatrolPoints
+    {
+        get
+        {
+            if (patrolPoints == null) return false;
+            foreach (Transform point in patrolPoints)
+            {
+                if (point != null) return true;
+            }
+            return false;
+        }
+    }
 
     public string EnemyType
     {
@@ -60,16 +81,23 @@ public class Enemy : Character
     {
         base.Start();
         player = FindFirstObjectByType<Player>();
+
+        if (lostSightBehavior == LostSightBehavior.Patrol && !HasPatrolPoints)
+        {
+            Debug.LogWarning($"{name} is set to Patrol but has no PatrolPoints assigned. Falling back to StandStill.");
+        }
+
         TransitionTo(CreateInitialState());
     }
 
     private void Update()
     {
-        currentState.Tick(Time.deltaTime);
+        currentState?.Tick(Time.deltaTime);
     }
 
     public void TransitionTo(EnemyState newState)
     {
+        currentState?.Exit();
         currentState = newState;
         currentState.Enter();
     }
@@ -77,13 +105,76 @@ public class Enemy : Character
     // ตอนเริ่มเกม: StandStill เริ่มยืนเฉยที่จุดเกิด, Patrol เริ่มเดินตามจุด patrol เลย
     private EnemyState CreateInitialState()
     {
-        return lostSightBehavior == LostSightBehavior.Patrol ? new PatrolState(this) : new IdleState(this);
+        if (lostSightBehavior == LostSightBehavior.Patrol && HasPatrolPoints)
+        {
+            return new PatrolState(this);
+        }
+        return new IdleState(this);
     }
 
     // ตอนหลุดระยะมองเห็นระหว่างไล่ล่า: StandStill เดินกลับจุดเกิดก่อนค่อยยืนเฉย, Patrol กลับไปเดิน patrol ต่อทันที
     public EnemyState CreateLostSightState()
     {
-        return lostSightBehavior == LostSightBehavior.Patrol ? new PatrolState(this) : new ReturnState(this);
+        if (lostSightBehavior == LostSightBehavior.Patrol && HasPatrolPoints)
+        {
+            return new PatrolState(this);
+        }
+        return new ReturnState(this);
+    }
+
+    // ---------- Player awareness (จุดเดียวที่ทุก state ใช้ ต่อยอดเป็น line-of-sight/FOV ได้ที่นี่) ----------
+
+    // Player ยังเป็นเป้าหมายได้ไหม: มีตัวตน, ยังไม่ตาย, และเกมยังไม่จบ (ชนะ/แพ้แล้วศัตรูหยุดสนใจ)
+    public bool IsPlayerTargetable
+    {
+        get
+        {
+            if (player == null || player.IsDead) return false;
+            if (GameManager.Instance != null && GameManager.Instance.IsGameEnded) return false;
+            return true;
+        }
+    }
+
+    public float DistanceToPlayer()
+    {
+        if (player == null) return float.MaxValue;
+
+        Vector3 offset = player.transform.position - transform.position;
+        if (ignoreHeight) offset.y = 0f;
+        return offset.magnitude;
+    }
+
+    // ระยะ "เริ่ม" ไล่
+    public bool CanSeePlayer()
+    {
+        return IsPlayerTargetable && DistanceToPlayer() <= visionRange;
+    }
+
+    // ระยะ "เลิก" ไล่ (ใหญ่กว่าระยะเริ่มไล่ ผ่าน rangeHysteresis)
+    public bool HasLostPlayer()
+    {
+        return !IsPlayerTargetable || DistanceToPlayer() > LoseSightRange;
+    }
+
+    // ถึงจุดหมายของ NavMeshAgent หรือยัง (ตามแพทเทิร์นที่ Unity แนะนำ + กัน path ใช้ไม่ได้ไม่ให้ค้าง)
+    public bool HasReachedDestination()
+    {
+        if (agent.pathPending) return false;
+        if (agent.pathStatus == NavMeshPathStatus.PathInvalid) return true; // ไปไม่ได้ ข้ามไปเลยดีกว่าค้าง
+        if (agent.remainingDistance > agent.stoppingDistance) return false;
+        return !agent.hasPath || agent.velocity.sqrMagnitude < 0.01f;
+    }
+
+    public void FacePlayer(float deltaTime)
+    {
+        if (player == null) return;
+
+        Vector3 direction = player.transform.position - transform.position;
+        direction.y = 0f;
+        if (direction.sqrMagnitude < 0.0001f) return;
+
+        Quaternion targetRotation = Quaternion.LookRotation(direction);
+        transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Mathf.Clamp01(turnSpeed * deltaTime));
     }
 
     // ให้แต่ละ state สั่งอนิเมชันตามที่ทำอยู่ (0 = idle, 1 = walk) ไม่ผูกกับ state ใด state หนึ่งโดยเฉพาะ
@@ -95,8 +186,21 @@ public class Enemy : Character
         }
     }
 
+    // ---------- Combat ----------
+
+    // State เรียกตัวนี้: เช็ค cooldown ที่เดียว แล้วค่อยเรียก PerformAttack ถ้าพร้อม
+    public bool TryAttack()
+    {
+        if (IsDead || !IsPlayerTargetable) return false;
+        if (Time.time < lastAttackTime + attackCooldown) return false;
+
+        lastAttackTime = Time.time;
+        PerformAttack();
+        return true;
+    }
+
     // จุดต่อยอดสำหรับอนาคต: Enemy พันธุ์โจมตีระยะไกลแค่ override เมธอดนี้ตัวเดียว
-    // (เช่น ยิงกระสุนแทนการโจมตีประชิด) โดยไม่ต้องแตะ AttackState เลย
+    // (เช่น ยิงกระสุนแทนการโจมตีประชิด) โดยไม่ต้องแตะ AttackState เลย (cooldown จัดการให้โดย TryAttack แล้ว)
     public virtual void PerformAttack()
     {
         if (animator != null)
@@ -118,6 +222,8 @@ public class Enemy : Character
 
     public override void TakeDamage(int damage, Character attacker)
     {
+        if (IsDead) return;
+
         int effectiveDamage = Mathf.Max(damage - defensePoints, 0);
         Hp -= effectiveDamage;
         Debug.Log($"{EnemyType} takes {effectiveDamage} damage! Remaining HP: {Hp}");
@@ -138,6 +244,8 @@ public class Enemy : Character
             Debug.Log($"{EnemyType} dropped {goldDropped} gold!");
         }
         Debug.Log($"{EnemyType} has been defeated!");
+
+        currentState?.Exit();
         SetMovementState(-1);
         agent.isStopped = true;
         Collider[] colliders = GetComponentsInChildren<Collider>();
@@ -153,6 +261,9 @@ public class Enemy : Character
     {
         Gizmos.color = Color.yellow;
         Gizmos.DrawWireSphere(transform.position, visionRange);
+
+        Gizmos.color = new Color(1f, 0.5f, 0f); // ส้ม: ระยะที่เลิกไล่
+        Gizmos.DrawWireSphere(transform.position, LoseSightRange);
 
         Gizmos.color = Color.red;
         Gizmos.DrawWireSphere(transform.position, attackRange);
