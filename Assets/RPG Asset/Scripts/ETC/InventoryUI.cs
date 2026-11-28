@@ -1,0 +1,168 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+// หน้าต่างกระเป๋า: กด I เปิด/ปิด (Esc ปิด) เลือกไอเทมทางซ้าย แล้วกด Use/Equip ทางขวา
+// GameManager สร้างให้เองอัตโนมัติ ไม่ต้องวางในซีน
+public class InventoryUI : MonoBehaviour
+{
+    [SerializeField] private KeyCode toggleKey = KeyCode.I;
+
+    private GameObject root;
+    private RectTransform gridArea;
+    private TMP_Text detailText;
+    private TMP_Text statsText;
+    private Button actionButton;
+
+    private Player player;
+    private ItemSO selected;
+    private bool isOpen;
+
+    private void Awake()
+    {
+        Build();
+    }
+
+    private void Build()
+    {
+        Canvas canvas = RuntimeUI.CreateCanvas("InventoryCanvas", 50);
+        canvas.transform.SetParent(transform, false);
+
+        root = RuntimeUI.CreateFullScreenPanel(canvas.transform, "Dim", RuntimeUI.DimColor).gameObject;
+        RectTransform panel = RuntimeUI.CreatePanel(root.transform, "Panel", new Vector2(1100f, 640f), RuntimeUI.PanelColor);
+
+        RectTransform titleArea = RuntimeUI.CreateRect(panel, "Title", new Vector2(0.02f, 0.9f), new Vector2(0.7f, 0.99f));
+        RuntimeUI.CreateFilledText(titleArea, "Inventory", 44, TextAlignmentOptions.Left, RuntimeUI.Gold);
+
+        RectTransform closeArea = RuntimeUI.CreateRect(panel, "CloseArea", new Vector2(0.84f, 0.91f), new Vector2(0.98f, 0.99f));
+        Button close = RuntimeUI.CreateButton(closeArea, "Close", Close, 40f, 24f);
+        RuntimeUI.Stretch(close.GetComponent<RectTransform>());
+
+        gridArea = RuntimeUI.CreateRect(panel, "Grid", new Vector2(0.02f, 0.2f), new Vector2(0.62f, 0.88f));
+        RuntimeUI.AddGridLayout(gridArea, new Vector2(150f, 64f), 10f, 4);
+
+        RectTransform detail = RuntimeUI.CreateRect(panel, "Detail", new Vector2(0.64f, 0.2f), new Vector2(0.98f, 0.88f));
+        detail.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.06f);
+        RuntimeUI.AddVerticalLayout(detail, 12f, 14f);
+        detailText = RuntimeUI.CreateText(detail, "", 24);
+        RuntimeUI.AddLayoutElement(detailText.gameObject, -1f, 1f);
+        actionButton = RuntimeUI.CreateButton(detail, "Use", OnActionClicked, 56f);
+
+        RectTransform statsArea = RuntimeUI.CreateRect(panel, "Stats", new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.18f));
+        statsText = RuntimeUI.CreateFilledText(statsArea, "", 24, TextAlignmentOptions.Left);
+
+        root.SetActive(false);
+    }
+
+    private void Update()
+    {
+        if (Input.GetKeyDown(toggleKey))
+        {
+            if (isOpen) Close();
+            else TryOpen();
+        }
+        else if (isOpen && Input.GetKeyDown(KeyCode.Escape))
+        {
+            Close();
+        }
+    }
+
+    private void TryOpen()
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm != null && (gm.IsModalOpen || gm.IsGameEnded)) return;
+
+        if (player == null) player = FindFirstObjectByType<Player>();
+        if (player == null || player.IsDead) return;
+
+        isOpen = true;
+        root.SetActive(true);
+        gm?.OpenModal();
+        player.Inventory.Changed += Refresh;
+        Refresh();
+    }
+
+    private void Close()
+    {
+        if (!isOpen) return;
+        isOpen = false;
+        root.SetActive(false);
+        if (player != null) player.Inventory.Changed -= Refresh;
+        GameManager.Instance?.CloseModal();
+    }
+
+    private void OnDestroy()
+    {
+        if (player != null && isOpen) player.Inventory.Changed -= Refresh;
+    }
+
+    private void OnActionClicked()
+    {
+        if (player == null || selected == null) return;
+        player.Inventory.Use(selected);
+        Refresh(); // รีเฟรชซ้ำหลังใช้ เพราะผลของไอเทม (เช่น HP) เกิดหลังกระเป๋าเปลี่ยน
+    }
+
+    private void Refresh()
+    {
+        if (player == null) return;
+
+        Inventory inventory = player.Inventory;
+        if (selected != null && inventory.Count(selected) <= 0) selected = null;
+
+        // ช่องไอเทม
+        RuntimeUI.ClearChildren(gridArea);
+        for (int i = 0; i < inventory.Capacity; i++)
+        {
+            if (i < inventory.Slots.Count)
+            {
+                InventorySlot slot = inventory.Slots[i];
+                ItemSO captured = slot.item;
+                string label = slot.count > 1 ? $"{slot.item.itemName} x{slot.count}" : slot.item.itemName;
+
+                Button button = RuntimeUI.CreateButton(gridArea, label, () => { selected = captured; Refresh(); }, 64f, 20f);
+                RuntimeUI.SetButtonBaseColor(button, captured == selected ? new Color(0.55f, 0.45f, 0.15f) : RuntimeUI.ButtonNormal);
+            }
+            else
+            {
+                Button empty = RuntimeUI.CreateButton(gridArea, "", null, 64f, 20f);
+                empty.interactable = false;
+            }
+        }
+
+        // รายละเอียด
+        if (selected == null)
+        {
+            detailText.text = "<color=#9AA>Select an item</color>";
+            actionButton.interactable = false;
+            RuntimeUI.SetButtonLabel(actionButton, "Use");
+        }
+        else
+        {
+            string extra = "";
+            EquipmentSO equipment = selected as EquipmentSO;
+            PotionSO potion = selected as PotionSO;
+            if (equipment != null)
+            {
+                extra = $"\n\n<color=#FFD54A>{equipment.slot}   +{equipment.bonusAttack} ATK   +{equipment.bonusDefense} DEF</color>";
+            }
+            else if (potion != null)
+            {
+                extra = $"\n\n<color=#7CFC7C>Restores {potion.healAmount} HP</color>";
+            }
+
+            detailText.text = $"<size=34><b>{selected.itemName}</b></size>\n\n{selected.description}{extra}";
+            RuntimeUI.SetButtonLabel(actionButton, equipment != null ? "Equip" : "Use");
+            actionButton.interactable = selected.CanUse(player);
+        }
+
+        // สเตตัสผู้เล่น
+        GameManager gm = GameManager.Instance;
+        string weapon = player.EquippedWeapon != null ? player.EquippedWeapon.itemName : "-";
+        string shield = player.EquippedShield != null ? player.EquippedShield.itemName : "-";
+        string levelText = gm != null ? $"Lv {gm.Level}    " : "";
+        string goldText = gm != null ? $"    Gold {gm.Gold}" : "";
+        statsText.text = $"{levelText}HP {player.Hp}/{player.MaxHp}    ATK {player.AttackPoints}    DEF {player.DefensePoints}{goldText}\n" +
+                         $"Weapon: {weapon}    Shield: {shield}";
+    }
+}

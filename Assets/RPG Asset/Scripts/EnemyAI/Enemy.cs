@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -24,6 +25,21 @@ public class Enemy : Character
     [Tooltip("เปิดแล้วคิดระยะเฉพาะแนวราบ (ไม่นับความสูง) เหมาะกับเกม top-down")]
     [SerializeField] private bool ignoreHeight = false;
 
+    [Header("Attack Telegraph — ง้างท่าก่อนตี ให้ผู้เล่นมีเวลาหลบ")]
+    [SerializeField] private float attackWindup = 0.5f;
+    [Tooltip("ปิด = ถูกตีแล้วท่าไม่ถูกขัดจังหวะ (เหมาะกับบอส)")]
+    [SerializeField] private bool interruptible = true;
+
+    [Header("Knockback")]
+    [Tooltip("0 = กระเด็นเต็มที่, 1 = ไม่กระเด็นเลย")]
+    [SerializeField, Range(0f, 1f)] private float knockbackResistance = 0f;
+    [SerializeField] private float knockbackDecay = 25f;
+    [SerializeField] private float stunDuration = 0.25f;
+
+    [Header("Health Bar")]
+    [SerializeField] private float healthBarWidth = 1.2f;
+    [SerializeField] private float healthBarHeight = 2.2f;
+
     [Header("Lost Sight Behavior")]
     [SerializeField] private LostSightBehavior lostSightBehavior = LostSightBehavior.StandStill;
     [SerializeField] private Transform[] patrolPoints; // ใช้เฉพาะตอนเลือก Patrol
@@ -35,6 +51,23 @@ public class Enemy : Character
     private EnemyState currentState;
     private float lastAttackTime = float.NegativeInfinity; // เก็บไว้ที่ Enemy เพื่อให้ cooldown ไม่ถูกรีเซ็ตตอนเปลี่ยน state
 
+    // ตัวคูณที่ลูกหลาน (เช่น บอสตอนโกรธ) ปรับได้
+    protected float damageMultiplier = 1f;
+    protected float attackSpeedMultiplier = 1f;
+
+    // attack routine / telegraph
+    private bool isAttacking;
+    private Coroutine attackRoutine;
+    private Transform telegraphRoot;
+    private SpriteRenderer telegraphOuter;
+    private SpriteRenderer telegraphFill;
+
+    // knockback / stun
+    private Vector3 knockbackVelocity;
+    private bool stunned;
+    private float stunUntil;
+    private bool stunWasStopped;
+
     public NavMeshAgent Agent => agent;
     public Player Player => player;
     public Vector3 SpawnPosition => spawnPosition;
@@ -44,6 +77,11 @@ public class Enemy : Character
     public float LoseSightRange => visionRange * rangeHysteresis;
     public float AttackExitRange => attackRange * rangeHysteresis;
     public Transform[] PatrolPoints => patrolPoints;
+    public bool IsAttacking => isAttacking;
+    public int CurrentAttackDamage => Mathf.RoundToInt(attackPoints * damageMultiplier);
+
+    protected override Color DamageTextColor => new Color(1f, 0.92f, 0.4f);
+    protected override float FeedbackHeight => healthBarHeight;
 
     public bool HasPatrolPoints
     {
@@ -70,11 +108,16 @@ public class Enemy : Character
         private set { experienceReward = value; }
     }
 
-    private void Awake()
+    protected virtual void Awake()
     {
         agent = GetComponent<NavMeshAgent>();
         animator = GetComponentInChildren<Animator>();
         spawnPosition = transform.position;
+
+        // แถบเลือดเหนือหัว: เพิ่มให้อัตโนมัติ ไม่ต้องตั้งค่าใน Prefab
+        EnemyHealthBar bar = GetComponent<EnemyHealthBar>();
+        if (bar == null) bar = gameObject.AddComponent<EnemyHealthBar>();
+        bar.Configure(healthBarWidth, healthBarHeight);
     }
 
     protected override void Start()
@@ -90,9 +133,26 @@ public class Enemy : Character
         TransitionTo(CreateInitialState());
     }
 
-    private void Update()
+    protected virtual void Update()
     {
-        currentState?.Tick(Time.deltaTime);
+        float deltaTime = Time.deltaTime;
+
+        // knockback: ดันตัวไปตามแรงที่ค่อยๆ ลดลง (agent.Move เคารพ NavMesh ไม่ทะลุกำแพง)
+        if (knockbackVelocity.sqrMagnitude > 0.01f)
+        {
+            agent.Move(knockbackVelocity * deltaTime);
+            knockbackVelocity = Vector3.MoveTowards(knockbackVelocity, Vector3.zero, knockbackDecay * deltaTime);
+        }
+
+        // มึนหลังโดนตี: หยุดคิดชั่วคราว
+        if (stunned)
+        {
+            if (Time.time < stunUntil) return;
+            stunned = false;
+            agent.isStopped = stunWasStopped;
+        }
+
+        currentState?.Tick(deltaTime);
     }
 
     public void TransitionTo(EnemyState newState)
@@ -188,25 +248,87 @@ public class Enemy : Character
 
     // ---------- Combat ----------
 
-    // State เรียกตัวนี้: เช็ค cooldown ที่เดียว แล้วค่อยเรียก PerformAttack ถ้าพร้อม
+    // ฮุคให้ลูกหลาน override เพื่อปรับท่าโจมตี (เช่น บอสสลับเป็นท่า Slam)
+    protected virtual void BeginAttackPlan() { }
+    protected virtual float WindupDuration => attackWindup;
+    protected virtual float TelegraphRadius => AttackExitRange;
+    protected virtual bool ShowTelegraphArea => true; // ศัตรูยิงไกลปิดตัวนี้ (ไม่มีวงแดงที่พื้น)
+
+    // State เรียกตัวนี้: เช็ค cooldown ที่เดียว แล้วเริ่มท่าตี (ง้าง -> ตี)
     public bool TryAttack()
     {
-        if (IsDead || !IsPlayerTargetable) return false;
-        if (Time.time < lastAttackTime + attackCooldown) return false;
+        if (IsDead || isAttacking || !IsPlayerTargetable) return false;
 
-        lastAttackTime = Time.time;
-        PerformAttack();
+        float cooldown = attackCooldown / Mathf.Max(0.1f, attackSpeedMultiplier);
+        if (Time.time < lastAttackTime + cooldown) return false;
+
+        attackRoutine = StartCoroutine(AttackRoutine());
         return true;
     }
 
-    // จุดต่อยอดสำหรับอนาคต: Enemy พันธุ์โจมตีระยะไกลแค่ override เมธอดนี้ตัวเดียว
-    // (เช่น ยิงกระสุนแทนการโจมตีประชิด) โดยไม่ต้องแตะ AttackState เลย (cooldown จัดการให้โดย TryAttack แล้ว)
-    public virtual void PerformAttack()
+    private IEnumerator AttackRoutine()
+    {
+        isAttacking = true;
+        BeginAttackPlan();
+
+        float windup = Mathf.Max(0.05f, WindupDuration);
+        float radius = TelegraphRadius;
+
+        // เตือนผู้เล่น: เครื่องหมาย "!" + วงแดงที่พื้นค่อยๆ เต็ม
+        AudioManager.Play(Sfx.EnemyWindup);
+        FloatingText.Spawn(transform.position + Vector3.up * (healthBarHeight + 0.4f), "!", new Color(1f, 0.85f, 0.2f), 7f, 0.6f);
+        if (ShowTelegraphArea) ShowTelegraph(radius);
+
+        float elapsed = 0f;
+        while (elapsed < windup)
+        {
+            elapsed += Time.deltaTime;
+            float progress = Mathf.Clamp01(elapsed / windup);
+
+            // ติดตามผู้เล่นแค่ครึ่งแรก แล้วล็อกทิศ ผู้เล่นจะหลบข้างทันถ้าไหวตัว
+            if (progress < 0.5f) FacePlayer(Time.deltaTime);
+
+            UpdateTelegraph(progress, radius);
+            yield return null;
+        }
+        HideTelegraph();
+
+        // ลงมือจริง: ถ้าผู้เล่นหลุดวงแดงแล้ว (หรือกลิ้งหลบด้วย i-frame) ก็พลาด
+        if (!IsDead && IsPlayerTargetable)
+        {
+            if (!ShowTelegraphArea || DistanceToPlayer() <= radius)
+            {
+                PerformAttack();
+            }
+        }
+
+        lastAttackTime = Time.time;
+        isAttacking = false;
+        attackRoutine = null;
+    }
+
+    private void CancelAttack()
+    {
+        if (attackRoutine != null) StopCoroutine(attackRoutine);
+        attackRoutine = null;
+        isAttacking = false;
+        lastAttackTime = Time.time;
+        HideTelegraph();
+    }
+
+    protected void TriggerAttackAnimation()
     {
         if (animator != null)
         {
             animator.SetTrigger("Attack");
         }
+    }
+
+    // จุดต่อยอด: Enemy พันธุ์อื่น override เมธอดนี้ตัวเดียว (ยิงกระสุน, ท่าพิเศษ) โดยไม่ต้องแตะ AttackState
+    // (cooldown และการง้างท่าจัดการให้โดย TryAttack แล้ว)
+    public virtual void PerformAttack()
+    {
+        TriggerAttackAnimation();
         Attack(player);
     }
 
@@ -214,7 +336,7 @@ public class Enemy : Character
     {
         if (target != null)
         {
-            int damage = attackPoints;
+            int damage = CurrentAttackDamage;
             target.TakeDamage(damage, this);
             Debug.Log($"{EnemyType} attacks {(target as Component)?.name} for {damage} damage!");
         }
@@ -224,8 +346,9 @@ public class Enemy : Character
     {
         if (IsDead) return;
 
-        int effectiveDamage = Mathf.Max(damage - defensePoints, 1);
+        int effectiveDamage = Mathf.Max(damage - defensePoints, 0);
         Hp -= effectiveDamage;
+        ShowDamageFeedback(effectiveDamage);
         Debug.Log($"{EnemyType} takes {effectiveDamage} damage! Remaining HP: {Hp}");
         if (Hp <= 0)
         {
@@ -233,8 +356,88 @@ public class Enemy : Character
         }
     }
 
+    // ---------- Knockback ----------
+
+    public override void ApplyKnockback(Vector3 direction, float force)
+    {
+        if (IsDead) return;
+
+        force *= 1f - knockbackResistance;
+        direction.y = 0f;
+        if (force <= 0.01f || direction.sqrMagnitude < 0.0001f) return;
+
+        knockbackVelocity = direction.normalized * force;
+
+        if (interruptible) CancelAttack(); // ตีสวนทันตอนง้างท่า = ขัดจังหวะได้
+        Stun(stunDuration);
+    }
+
+    private void Stun(float duration)
+    {
+        if (duration <= 0f) return;
+
+        if (!stunned) stunWasStopped = agent.isStopped;
+        stunned = true;
+        stunUntil = Time.time + duration;
+        agent.isStopped = true;
+    }
+
+    // ---------- Telegraph indicator ----------
+
+    private void EnsureTelegraph()
+    {
+        if (telegraphRoot != null) return;
+
+        telegraphRoot = new GameObject(name + "_Telegraph").transform;
+        telegraphRoot.rotation = Quaternion.Euler(90f, 0f, 0f); // นอนราบกับพื้น
+        telegraphOuter = CreateTelegraphSprite("Outer", new Color(1f, 0.15f, 0.1f, 0.18f), 0);
+        telegraphFill = CreateTelegraphSprite("Fill", new Color(1f, 0.15f, 0.1f, 0.45f), 1);
+    }
+
+    private SpriteRenderer CreateTelegraphSprite(string objectName, Color color, int order)
+    {
+        GameObject go = new GameObject(objectName);
+        go.transform.SetParent(telegraphRoot, false);
+        SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = RuntimeSprites.Circle;
+        sr.color = color;
+        sr.sortingOrder = order;
+        return sr;
+    }
+
+    private void ShowTelegraph(float radius)
+    {
+        EnsureTelegraph();
+        telegraphRoot.gameObject.SetActive(true);
+        telegraphRoot.position = transform.position + Vector3.up * 0.05f;
+        telegraphOuter.transform.localScale = Vector3.one * radius * 2f;
+        telegraphFill.transform.localScale = Vector3.zero;
+    }
+
+    private void UpdateTelegraph(float progress, float radius)
+    {
+        if (telegraphRoot == null || !telegraphRoot.gameObject.activeSelf) return;
+        telegraphRoot.position = transform.position + Vector3.up * 0.05f;
+        telegraphFill.transform.localScale = Vector3.one * radius * 2f * progress;
+    }
+
+    private void HideTelegraph()
+    {
+        if (telegraphRoot != null) telegraphRoot.gameObject.SetActive(false);
+    }
+
+    private void OnDestroy()
+    {
+        if (telegraphRoot != null) Destroy(telegraphRoot.gameObject);
+    }
+
+    // ---------- Death ----------
+
     public override void Die(Character attacker)
     {
+        CancelAttack();
+        AudioManager.Play(Sfx.EnemyDie);
+
         if (attacker != null)
         {
             GameManager.Instance?.GainExperience(ExperienceReward);
@@ -243,11 +446,16 @@ public class Enemy : Character
             GameManager.Instance?.AddGold(goldDropped);
             Debug.Log($"{EnemyType} dropped {goldDropped} gold!");
         }
+        if (attacker is Player)
+        {
+            QuestManager.Instance?.ReportKill(EnemyType); // นับเข้าภารกิจ "ฆ่าศัตรู"
+        }
         Debug.Log($"{EnemyType} has been defeated!");
 
         currentState?.Exit();
         SetMovementState(-1);
         agent.isStopped = true;
+        knockbackVelocity = Vector3.zero;
         Collider[] colliders = GetComponentsInChildren<Collider>();
         this.enabled = false; // Disable the enemy's script to prevent further actions
         foreach (Collider collider in colliders)

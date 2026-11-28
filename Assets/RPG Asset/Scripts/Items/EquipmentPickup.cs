@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// World pickup: กด E เพื่อเก็บและสวมใส่ทันที (implement IInteractable)
+// World pickup: กด E เพื่อเก็บเข้ากระเป๋า (implement IInteractable) แล้วไปกด Equip เองจากกระเป๋า
 public class EquipmentPickup : Identity, IInteractable
 {
     [SerializeField] private EquipmentSO equipmentData;
@@ -12,7 +12,10 @@ public class EquipmentPickup : Identity, IInteractable
             Debug.LogWarning($"{IdentityName} has no EquipmentSO assigned.");
             return;
         }
-        equipmentData.ApplyEffect(player);
-        Destroy(gameObject);
+
+        if (player.Inventory.Add(equipmentData))
+        {
+            Destroy(gameObject);
+        }
     }
 }

@@ -6,6 +6,8 @@ public class PotionSO : ItemSO
     [Header("Potion Settings")]
     public int healAmount = 20;
 
+    public override bool CanUse(Player player) => player.Hp < player.MaxHp;
+
     public override void ApplyEffect(Player player)
     {
         player.Heal(healAmount);

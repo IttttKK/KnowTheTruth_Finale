@@ -1,6 +1,6 @@
 using UnityEngine;
 
-// World pickup: กด E เพื่อเก็บและใช้ยา (implement IInteractable)
+// World pickup: กด E เพื่อเก็บเข้ากระเป๋า (implement IInteractable) แล้วไปกดใช้เองจากกระเป๋า
 public class HealthPotion : Identity, IInteractable
 {
     [SerializeField] private PotionSO potionData;
@@ -12,7 +12,10 @@ public class HealthPotion : Identity, IInteractable
             Debug.LogWarning($"{IdentityName} has no PotionSO assigned.");
             return;
         }
-        potionData.ApplyEffect(player);
-        Destroy(gameObject);
+
+        if (player.Inventory.Add(potionData))
+        {
+            Destroy(gameObject);
+        }
     }
 }

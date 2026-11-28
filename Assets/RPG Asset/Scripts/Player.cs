@@ -17,6 +17,7 @@ public class Player : Character
     [SerializeField] private float attackRange = 2f;
     [SerializeField, Range(10f, 360f)] private float attackAngle = 100f; // องศารวมของวงตี (ซ้าย+ขวา)
     [SerializeField] private float attackCooldown = 0.5f;
+    [SerializeField] private float knockbackForce = 7f; // แรงผลักศัตรูที่โดนตี
     [SerializeField] private float aimLockDuration = 0.25f; // หลังตีให้ตัวละครหันตามเมาส์ค้างไว้ ไม่ถูกดึงกลับไปหันตามทิศเดิน
     [SerializeField] private LayerMask attackLayers = ~0;
     [Tooltip("เปิด = ตัวละครหันตามเมาส์ตลอด (แบบ twin-stick), ปิด = หันตามทิศเดิน และหันตามเมาส์เฉพาะตอนตี")]
@@ -32,10 +33,16 @@ public class Player : Character
     [Tooltip("ชื่อ Trigger ใน Animator (ไม่มีก็ได้ จะข้ามไปเอง)")]
     [SerializeField] private string dodgeTrigger = "Roll";
 
+    [Header("Level Up Bonus (ต่อ 1 เลเวล) — ได้เมื่อ GameManager แจ้งว่าเลเวลอัป")]
+    [SerializeField] private int hpPerLevel = 10;
+    [SerializeField] private int attackPerLevel = 2;
+    [SerializeField] private int defensePerLevel = 0; // ระวัง: DEF สูงเกินจะทำให้ศัตรูตีไม่เข้า (ดาเมจ = ATK - DEF)
+
     private CharacterController controller;
     private Animator animator;
     private Vector3 velocity;
     private bool isGrounded;
+    private int appliedLevel = 1;
 
     // combat state
     private float nextAttackTime;
@@ -53,6 +60,23 @@ public class Player : Character
     public bool IsDodging => isDodging;
     public bool IsInvincible => Time.time < invincibleUntil;
 
+    protected override Color DamageTextColor => new Color(1f, 0.35f, 0.3f);
+
+    // กระเป๋า: สร้างให้อัตโนมัติครั้งแรกที่มีคนเรียกใช้
+    private Inventory inventory;
+    public Inventory Inventory
+    {
+        get
+        {
+            if (inventory == null)
+            {
+                inventory = GetComponent<Inventory>();
+                if (inventory == null) inventory = gameObject.AddComponent<Inventory>();
+            }
+            return inventory;
+        }
+    }
+
     [Header("Equipment")]
     [SerializeField] private Transform weaponSocket; // จุดยึดที่มือขวา (child ของ bone มือขวา)
     [SerializeField] private Transform shieldSocket; // จุดยึดที่มือซ้าย (child ของ bone มือซ้าย)
@@ -61,6 +85,9 @@ public class Player : Character
     private GameObject equippedWeaponModel;
     private GameObject equippedShieldModel;
 
+    public EquipmentSO EquippedWeapon => equippedWeapon;
+    public EquipmentSO EquippedShield => equippedShield;
+
     protected override void Start()
     {
         base.Start();
@@ -68,6 +95,14 @@ public class Player : Character
         controller = GetComponent<CharacterController>();
         animator = GetComponent<Animator>();
         hasDodgeTrigger = HasAnimatorParameter(dodgeTrigger);
+
+        // ของที่ใส่ไว้ใน Inspector ตั้งแต่ต้น: สวมจริงผ่าน Equip() เพื่อให้โบนัสและโมเดลถูกนับ
+        EquipmentSO startWeapon = equippedWeapon;
+        EquipmentSO startShield = equippedShield;
+        equippedWeapon = null;
+        equippedShield = null;
+        if (startWeapon != null) Equip(startWeapon);
+        if (startShield != null) Equip(startShield);
 
         // ตั้งค่า UI เลือดให้ตรงกับสถานะเริ่มต้นของ Player ตั้งแต่ตอนเข้าเกม (exp/level เริ่มต้นถูกตั้งค่าโดย GameManager เอง)
         UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
@@ -211,11 +246,13 @@ public class Player : Character
         facingLockUntil = Time.time + aimLockDuration;
 
         animator.SetTrigger("Attack");
+        AudioManager.Play(Sfx.Swing);
 
         // ตีเป็นวงกว้าง: หาทุกอย่างในรัศมี แล้วกรองเฉพาะที่อยู่ในมุมหน้าตัว (ตีได้หลายเป้าหมายพร้อมกัน)
         Vector3 origin = transform.position + transform.up * 0.8f;
         Collider[] colliders = Physics.OverlapSphere(origin, attackRange, attackLayers, QueryTriggerInteraction.Ignore);
 
+        int hitCount = 0;
         hitTargets.Clear();
         foreach (Collider col in colliders)
         {
@@ -231,7 +268,18 @@ public class Player : Character
             if (!hitTargets.Add(target)) continue; // เป้าหมายที่มีหลาย collider โดนครั้งเดียว
 
             Attack(target);
+            hitCount++;
+
+            // ผลักศัตรูถอยหลัง (ตัวที่ตายแล้วจะข้ามเอง)
+            Character targetCharacter = target as Character;
+            if (targetCharacter != null)
+            {
+                Vector3 push = toTarget.sqrMagnitude > 0.0001f ? toTarget.normalized : aim;
+                targetCharacter.ApplyKnockback(push, knockbackForce);
+            }
         }
+
+        if (hitCount > 0) AudioManager.Play(Sfx.Hit);
     }
 
     // ---------- Dodge Roll ----------
@@ -249,6 +297,7 @@ public class Player : Character
         nextDodgeTime = Time.time + dodgeCooldown;
 
         transform.rotation = Quaternion.LookRotation(dodgeDirection);
+        AudioManager.Play(Sfx.Dodge);
         if (hasDodgeTrigger)
         {
             animator.SetTrigger(dodgeTrigger);
@@ -309,6 +358,29 @@ public class Player : Character
         Gizmos.DrawRay(origin, Quaternion.AngleAxis(attackAngle * 0.5f, Vector3.up) * forward * attackRange);
     }
 
+    // ---------- Level ----------
+
+    // GameManager เรียกเมื่อเลเวลอัป (หรือตอนโหลดเซฟ): เพิ่มค่าพลังตามจำนวนเลเวลที่เพิ่ม และฟื้นเลือดเต็ม
+    public void ApplyLevelUps(int newLevel, bool showEffect = true)
+    {
+        int gained = newLevel - appliedLevel;
+        if (gained <= 0) return;
+
+        maxHp += hpPerLevel * gained;
+        attackPoints += attackPerLevel * gained;
+        defensePoints += defensePerLevel * gained;
+        appliedLevel = newLevel;
+
+        Hp = MaxHp;
+        UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
+
+        if (showEffect)
+        {
+            FloatingText.Spawn(transform.position + Vector3.up * 2.4f, "LEVEL UP!", new Color(1f, 0.9f, 0.3f), 6f, 1.4f);
+            AudioManager.Play(Sfx.LevelUp);
+        }
+    }
+
     // ---------- Equipment ----------
 
     public void Equip(EquipmentSO equipment)
@@ -319,9 +391,10 @@ public class Player : Character
         {
             if (equippedWeapon != null)
             {
-                // ถอด bonus ของเดิมออกก่อน ป้องกันสวมทับแล้วค่าพลังบวกซ้อนกันไม่รู้จบ
+                // ถอด bonus ของเดิมออกก่อน ป้องกันสวมทับแล้วค่าพลังบวกซ้อนกันไม่รู้จบ แล้วคืนของเดิมเข้ากระเป๋า
                 attackPoints -= equippedWeapon.bonusAttack;
                 defensePoints -= equippedWeapon.bonusDefense;
+                Inventory.Add(equippedWeapon, 1, true);
             }
             if (equippedWeaponModel != null)
             {
@@ -337,6 +410,7 @@ public class Player : Character
             {
                 attackPoints -= equippedShield.bonusAttack;
                 defensePoints -= equippedShield.bonusDefense;
+                Inventory.Add(equippedShield, 1, true);
             }
             if (equippedShieldModel != null)
             {
@@ -367,14 +441,21 @@ public class Player : Character
     public override void TakeDamage(int damage, Character attacker)
     {
         // ตายแล้วไม่รับดาเมจซ้ำ ไม่งั้น Die() -> OnPlayerDeath() จะถูกเรียกซ้ำและหัก Life เกิน
-        // และช่วงกลิ้ง (i-frame) หลบดาเมจได้
-        if (IsDead || IsInvincible) return;
+        if (IsDead) return;
+
+        // ช่วงกลิ้ง (i-frame) หลบดาเมจได้
+        if (IsInvincible)
+        {
+            FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "MISS", new Color(0.75f, 0.85f, 1f), 4f, 0.7f);
+            return;
+        }
 
         base.TakeDamage(damage, attacker);
         UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
         if (Hp > 0)
         {
             animator.SetTrigger("Hit");
+            AudioManager.Play(Sfx.PlayerHurt);
         }
         else
         {
@@ -398,7 +479,8 @@ public class Player : Character
     public void RespawnAt(Vector3 pos)
     {
         Debug.Log("Player Respawn!!");
-        Heal(MaxHp);
+        Hp = MaxHp;
+        UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
         controller.enabled = false;
         transform.SetPositionAndRotation(pos, Quaternion.identity);
         velocity = Vector3.zero; // ล้างความเร็วเดิม กันตกหรือกระเด็นต่อหลังเกิดใหม่

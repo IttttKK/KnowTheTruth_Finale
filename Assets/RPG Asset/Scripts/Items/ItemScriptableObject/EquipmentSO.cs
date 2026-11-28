@@ -11,6 +11,8 @@ public class EquipmentSO : ItemSO
     public int bonusDefense;
     public GameObject modelPrefab;
 
+    public override bool Stackable => false;
+
     public override void ApplyEffect(Player player)
     {
         player.Equip(this);
