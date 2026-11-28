@@ -224,7 +224,7 @@ public class Enemy : Character
     {
         if (IsDead) return;
 
-        int effectiveDamage = Mathf.Max(damage - defensePoints, 0);
+        int effectiveDamage = Mathf.Max(damage - defensePoints, 1);
         Hp -= effectiveDamage;
         Debug.Log($"{EnemyType} takes {effectiveDamage} damage! Remaining HP: {Hp}");
         if (Hp <= 0)

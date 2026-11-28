@@ -31,7 +31,7 @@ public class Character : Identity, IDamageable
     {
         if (IsDead) return; // ตายแล้วไม่รับดาเมจซ้ำ กัน Die() ถูกเรียกหลายรอบ
 
-        int effectiveDamage = Mathf.Max(damage - defensePoints, 0);
+        int effectiveDamage = Mathf.Max(damage - defensePoints, 1);
         Hp -= effectiveDamage;
         if (Hp <= 0)
         {
