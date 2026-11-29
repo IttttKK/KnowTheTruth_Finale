@@ -148,7 +148,7 @@ public class InventoryUI : MonoBehaviour
             }
             else if (potion != null)
             {
-                extra = $"\n\n<color=#7CFC7C>Restores {potion.healAmount} HP</color>";
+                extra = $"\n\n<color=#7CFC7C>Restores {potion.healPercent}% HP ({potion.GetHealAmount(player)})</color>";
             }
 
             detailText.text = $"<size=34><b>{selected.itemName}</b></size>\n\n{selected.description}{extra}";
