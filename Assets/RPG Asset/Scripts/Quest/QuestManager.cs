@@ -18,31 +18,19 @@ public class QuestManager : MonoBehaviour
 {
     public static QuestManager Instance { get; private set; }
 
-    [SerializeField] private Vector2 hudOffset = new Vector2(24f, -230f);
+    [Tooltip("ไม่ใส่ = สร้างข้อความภารกิจมุมจอให้เองด้วยโค้ด (ถ้าอยากวางเองใน Canvas ลากมาใส่ได้ ควรเปิด Rich Text ไว้)")]
+    [SerializeField] private TMP_Text hudText;
+    [SerializeField] private Vector2 hudOffset = new Vector2(24f, -230f); // ใช้เฉพาะตอนสร้างให้เอง
 
     private readonly List<QuestProgress> quests = new List<QuestProgress>();
     private Player player;
-    private TMP_Text hudText;
 
     public event System.Action Changed;
 
     private void Awake()
     {
         Instance = this;
-        BuildHud();
-    }
-
-    private void Start()
-    {
-        player = FindFirstObjectByType<Player>();
-        if (player != null) player.Inventory.Changed += RefreshHud;
-        RefreshHud();
-    }
-
-    private void OnDestroy()
-    {
-        if (player != null) player.Inventory.Changed -= RefreshHud;
-        if (Instance == this) Instance = null;
+        if (hudText == null) BuildHud();
     }
 
     private void BuildHud()
@@ -57,6 +45,19 @@ public class QuestManager : MonoBehaviour
         rt.pivot = new Vector2(0f, 1f);
         rt.anchoredPosition = hudOffset;
         rt.sizeDelta = new Vector2(560f, 320f);
+    }
+
+    private void Start()
+    {
+        player = FindFirstObjectByType<Player>();
+        if (player != null) player.Inventory.Changed += RefreshHud;
+        RefreshHud();
+    }
+
+    private void OnDestroy()
+    {
+        if (player != null) player.Inventory.Changed -= RefreshHud;
+        if (Instance == this) Instance = null;
     }
 
     private Player GetPlayer()

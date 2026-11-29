@@ -21,6 +21,11 @@ public class Shop : Identity, IInteractable
 
     public void Use(Player player)
     {
+        if (ShopUI.Instance == null)
+        {
+            Debug.LogWarning("Shop: no ShopUI in the scene. Add the ShopUI script to your shop window's Canvas.");
+            return;
+        }
         ShopUI.Instance.Open(shopName, stock, player);
     }
 }

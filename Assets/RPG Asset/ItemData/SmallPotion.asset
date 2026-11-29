@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2e9ce67105f056445b78f91e39288200, type: 3}
   m_Name: SmallPotion
   m_EditorClassIdentifier: 
-  itemName: New Item
+  itemName: SmallPotion
   icon: {fileID: 0}
   description: 
   value: 10
-  healAmount: 20
+  healPercent: 25

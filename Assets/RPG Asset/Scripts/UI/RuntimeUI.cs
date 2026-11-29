@@ -5,13 +5,12 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // เครื่องมือสร้าง UI ด้วยโค้ด (Canvas/Panel/Text/Button) ใช้กับ ร้านค้า, กระเป๋า, บทสนทนา, เมนู
-// จะได้ไม่ต้องสร้าง Prefab/Hierarchy ใน Editor เอง
-// หมายเหตุ: ถ้าจะใช้ภาษาไทยใน UI ให้ตั้ง Default Font Asset ใน TMP Settings เป็นฟอนต์ที่รองรับไทย
+// หน้าตา (sprite/สี/ฟอนต์) ควบคุมผ่าน UISkin (Assets/Resources/UISkin.asset) ถ้าไม่มีจะใช้หน้าตาเรียบๆ
 public static class RuntimeUI
 {
-    public static readonly Color PanelColor = new Color(0.09f, 0.11f, 0.16f, 0.96f);
-    public static readonly Color DimColor = new Color(0f, 0f, 0f, 0.55f);
-    public static readonly Color Gold = new Color(1f, 0.84f, 0.3f);
+    public static Color PanelColor => UISkin.Current != null ? UISkin.Current.windowColor : new Color(0.09f, 0.11f, 0.16f, 0.96f);
+    public static Color DimColor => UISkin.Current != null ? UISkin.Current.dimColor : new Color(0f, 0f, 0f, 0.55f);
+    public static Color Gold => UISkin.Current != null ? UISkin.Current.accentColor : new Color(1f, 0.84f, 0.3f);
     public static readonly Color ButtonNormal = new Color(0.22f, 0.27f, 0.38f);
 
     public static void EnsureEventSystem()
@@ -63,7 +62,7 @@ public static class RuntimeUI
         return rt;
     }
 
-    // แผงกลางจอ ขนาดคงที่
+    // แผงกลางจอ ขนาดคงที่ สีเรียบ
     public static RectTransform CreatePanel(Transform parent, string name, Vector2 size, Color color)
     {
         RectTransform rt = CreateRect(parent, name, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
@@ -72,6 +71,35 @@ public static class RuntimeUI
         rt.anchoredPosition = Vector2.zero;
         rt.gameObject.AddComponent<Image>().color = color;
         return rt;
+    }
+
+    // หน้าต่างกลางจอ: ใช้ sprite/สีจาก UISkin ถ้ามี
+    public static RectTransform CreateWindow(Transform parent, string name, Vector2 size)
+    {
+        RectTransform rt = CreatePanel(parent, name, size, PanelColor);
+        UISkin skin = UISkin.Current;
+        if (skin != null && skin.windowSprite != null)
+        {
+            Image image = rt.GetComponent<Image>();
+            UISkin.ApplySprite(image, skin.windowSprite);
+            image.color = skin.windowColor;
+        }
+        return rt;
+    }
+
+    // กรอบย่อยในหน้าต่าง (เช่น ช่องรายละเอียดไอเทม)
+    public static void StyleInnerPanel(Image image)
+    {
+        UISkin skin = UISkin.Current;
+        if (skin != null)
+        {
+            UISkin.ApplySprite(image, skin.innerPanelSprite);
+            image.color = skin.innerPanelColor;
+        }
+        else
+        {
+            image.color = new Color(1f, 1f, 1f, 0.06f);
+        }
     }
 
     public static VerticalLayoutGroup AddVerticalLayout(RectTransform rt, float spacing, float padding)
@@ -126,11 +154,14 @@ public static class RuntimeUI
         GameObject go = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
         go.transform.SetParent(parent, false);
 
+        UISkin skin = UISkin.Current;
+
         TextMeshProUGUI tmp = go.GetComponent<TextMeshProUGUI>();
+        if (skin != null && skin.font != null) tmp.font = skin.font;
         tmp.text = text;
         tmp.fontSize = fontSize;
         tmp.alignment = align;
-        tmp.color = color ?? Color.white;
+        tmp.color = color ?? (skin != null ? skin.textColor : Color.white);
         tmp.raycastTarget = false;
 
         if (preferredHeight > 0f) AddLayoutElement(go, preferredHeight);
@@ -152,11 +183,9 @@ public static class RuntimeUI
         go.transform.SetParent(parent, false);
 
         Image image = go.GetComponent<Image>();
-        image.color = Color.white;
-
         Button button = go.GetComponent<Button>();
         button.targetGraphic = image;
-        SetButtonBaseColor(button, ButtonNormal);
+        StyleButton(image, button);
 
         go.GetComponent<LayoutElement>().preferredHeight = height;
 
@@ -168,6 +197,132 @@ public static class RuntimeUI
         button.onClick.AddListener(() => AudioManager.Play(Sfx.UiClick));
         if (onClick != null) button.onClick.AddListener(onClick);
         return button;
+    }
+
+    // ปุ่มพร้อมไอคอนไอเทมด้านซ้าย (ใช้กับช่องกระเป๋า slotStyle = true และแถวสินค้าในร้าน)
+    public static Button CreateItemButton(Transform parent, string label, Sprite icon, UnityAction onClick,
+        float height, float fontSize, bool slotStyle = false, bool selected = false)
+    {
+        Button button = CreateButton(parent, label, onClick, height, fontSize);
+        Image background = button.GetComponent<Image>();
+        if (slotStyle) StyleSlot(background, button, selected);
+
+        TMP_Text text = button.GetComponentInChildren<TMP_Text>();
+        text.enableAutoSizing = true;
+        text.fontSizeMax = fontSize;
+        text.fontSizeMin = Mathf.Max(10f, fontSize * 0.55f);
+
+        if (icon != null)
+        {
+            float iconSize = height - 12f;
+            GameObject go = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(button.transform, false);
+
+            RectTransform rt = (RectTransform)go.transform;
+            rt.anchorMin = new Vector2(0f, 0.5f);
+            rt.anchorMax = new Vector2(0f, 0.5f);
+            rt.pivot = new Vector2(0f, 0.5f);
+            rt.sizeDelta = new Vector2(iconSize, iconSize);
+            rt.anchoredPosition = new Vector2(8f, 0f);
+
+            Image iconImage = go.GetComponent<Image>();
+            iconImage.sprite = icon;
+            iconImage.preserveAspect = true;
+            iconImage.raycastTarget = false;
+
+            text.rectTransform.offsetMin = new Vector2(iconSize + 16f, 4f);
+            text.alignment = TextAlignmentOptions.Left;
+        }
+        return button;
+    }
+
+    // ไอคอนใหญ่ใน layout แนวตั้ง (ใช้แสดงไอเทมที่เลือกในกระเป๋า)
+    public static Image CreateIcon(Transform parent, float size)
+    {
+        GameObject go = new GameObject("Icon", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+        go.transform.SetParent(parent, false);
+        go.GetComponent<LayoutElement>().preferredHeight = size;
+
+        Image image = go.GetComponent<Image>();
+        image.preserveAspect = true;
+        image.raycastTarget = false;
+        return image;
+    }
+
+    // ---------- Styling (อ่านจาก UISkin) ----------
+
+    private static void StyleButton(Image image, Button button)
+    {
+        UISkin skin = UISkin.Current;
+        if (skin == null || skin.buttonSprite == null)
+        {
+            // หน้าตาเรียบ (ไม่มีสกิน หรือยังไม่ได้ใส่ Button Sprite)
+            UISkin.ApplySprite(image, null);
+            image.color = Color.white;
+            SetButtonBaseColor(button, ButtonNormal);
+            return;
+        }
+
+        UISkin.ApplySprite(image, skin.buttonSprite);
+        image.color = Color.white;
+
+        bool spriteSwap = skin.buttonHighlightedSprite != null || skin.buttonPressedSprite != null || skin.buttonDisabledSprite != null;
+        if (spriteSwap)
+        {
+            button.transition = Selectable.Transition.SpriteSwap;
+            SpriteState state = new SpriteState();
+            state.highlightedSprite = skin.buttonHighlightedSprite != null ? skin.buttonHighlightedSprite : skin.buttonSprite;
+            state.pressedSprite = skin.buttonPressedSprite != null ? skin.buttonPressedSprite : skin.buttonSprite;
+            state.selectedSprite = skin.buttonSprite;
+            state.disabledSprite = skin.buttonDisabledSprite != null ? skin.buttonDisabledSprite : skin.buttonSprite;
+            button.spriteState = state;
+        }
+        else
+        {
+            button.transition = Selectable.Transition.ColorTint;
+            ColorBlock colors = button.colors;
+            colors.normalColor = skin.buttonColor;
+            colors.highlightedColor = skin.buttonHighlightedColor;
+            colors.pressedColor = skin.buttonPressedColor;
+            colors.selectedColor = skin.buttonColor;
+            colors.disabledColor = skin.buttonDisabledColor;
+            button.colors = colors;
+        }
+    }
+
+    // ช่องไอเทมในกระเป๋า (ปกติ / ถูกเลือก / ว่าง = ปุ่มที่ interactable = false)
+    private static void StyleSlot(Image image, Button button, bool selected)
+    {
+        UISkin skin = UISkin.Current;
+        button.transition = Selectable.Transition.ColorTint;
+        ColorBlock colors = button.colors;
+
+        if (skin != null && skin.slotSprite != null)
+        {
+            bool hasSelectedSprite = skin.slotSelectedSprite != null;
+            UISkin.ApplySprite(image, (selected && hasSelectedSprite) ? skin.slotSelectedSprite : skin.slotSprite);
+            image.color = Color.white;
+
+            Color normal = (selected && !hasSelectedSprite) ? skin.slotSelectedColor : skin.slotColor;
+            colors.normalColor = normal;
+            colors.highlightedColor = Color.Lerp(normal, Color.white, 0.3f);
+            colors.pressedColor = Color.Lerp(normal, Color.black, 0.25f);
+            colors.selectedColor = normal;
+            colors.disabledColor = skin.slotEmptyColor;
+        }
+        else
+        {
+            UISkin.ApplySprite(image, null);
+            image.color = Color.white;
+
+            Color normal = selected ? new Color(0.55f, 0.45f, 0.15f) : ButtonNormal;
+            colors.normalColor = normal;
+            colors.highlightedColor = Color.Lerp(normal, Color.white, 0.25f);
+            colors.pressedColor = Color.Lerp(normal, Color.black, 0.3f);
+            colors.selectedColor = normal;
+            colors.disabledColor = new Color(ButtonNormal.r, ButtonNormal.g, ButtonNormal.b, 0.35f);
+        }
+        button.colors = colors;
     }
 
     public static void SetButtonBaseColor(Button button, Color normal)

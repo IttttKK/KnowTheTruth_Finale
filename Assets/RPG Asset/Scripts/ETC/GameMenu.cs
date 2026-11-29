@@ -30,7 +30,7 @@ public class GameMenu : MonoBehaviour
 
         // --- เมนูพัก ---
         pauseRoot = RuntimeUI.CreateFullScreenPanel(canvas.transform, "Pause", RuntimeUI.DimColor).gameObject;
-        RectTransform panel = RuntimeUI.CreatePanel(pauseRoot.transform, "Panel", new Vector2(480f, 600f), RuntimeUI.PanelColor);
+        RectTransform panel = RuntimeUI.CreateWindow(pauseRoot.transform, "Panel", new Vector2(480f, 600f));
         RuntimeUI.AddVerticalLayout(panel, 14f, 26f);
 
         RuntimeUI.CreateText(panel, "PAUSED", 52, TextAlignmentOptions.Center, RuntimeUI.Gold, 80f);

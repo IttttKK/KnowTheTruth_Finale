@@ -29,6 +29,7 @@ public class TreasureChest : Identity, IInteractable
         }
 
         isOpen = true;
+
         if (animator != null)
         {
             animator.SetBool("isOpen", true);
