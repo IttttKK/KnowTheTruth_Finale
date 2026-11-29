@@ -514,6 +514,7 @@ GameObject:
   - component: {fileID: 330585545}
   - component: {fileID: 330585544}
   - component: {fileID: 330585547}
+  - component: {fileID: 330585548}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -588,13 +589,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 330585543}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.49246347, y: -0.00000005633756, z: 0.000000051726396, w: 0.8703332}
-  m_LocalPosition: {x: -0, y: 14.8, z: -10}
+  m_LocalRotation: {x: 0.51810807, y: -0.000000054775615, z: 0.00000005337763, w: 0.85531515}
+  m_LocalPosition: {x: 0, y: 9.96, z: -7.91}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 59.005, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 62.411, y: 0, z: 0}
 --- !u!114 &330585547
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -639,6 +640,35 @@ MonoBehaviour:
     m_MipBias: 0
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
+--- !u!114 &330585548
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 330585543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 079ec933579df0441b1a2dead05f08d0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  target: {fileID: 1869326419}
+  useSceneOffset: 1
+  offset: {x: 0, y: 12, z: -8}
+  smoothTime: 0.15
+  snapDistance: 15
+  enableLookAhead: 1
+  lookAheadFactor: 0.3
+  maxLookAhead: 3
+  lookAheadSharpness: 6
+  enableZoom: 1
+  zoomSpeed: 0.1
+  minZoom: 0.6
+  maxZoom: 1.5
+  zoomSharpness: 8
+  useBounds: 0
+  boundsMin: {x: -50, y: -50}
+  boundsMax: {x: 50, y: 50}
 --- !u!1 &410087039
 GameObject:
   m_ObjectHideFlags: 0
@@ -1129,6 +1159,13 @@ MonoBehaviour:
   rangeHysteresis: 1.2
   turnSpeed: 10
   ignoreHeight: 0
+  attackWindup: 0.5
+  interruptible: 1
+  knockbackResistance: 0
+  knockbackDecay: 25
+  stunDuration: 0.25
+  healthBarWidth: 1.2
+  healthBarHeight: 2.2
   lostSightBehavior: 0
   patrolPoints: []
 --- !u!195 &815765283
@@ -1381,6 +1418,7 @@ MonoBehaviour:
   StartLife: 3
   respawnDelay: 5
   player: {fileID: 1869326417}
+  database: {fileID: 0}
 --- !u!4 &1147899378
 Transform:
   m_ObjectHideFlags: 0
@@ -2886,6 +2924,13 @@ MonoBehaviour:
   rangeHysteresis: 1.2
   turnSpeed: 10
   ignoreHeight: 0
+  attackWindup: 0.5
+  interruptible: 1
+  knockbackResistance: 0
+  knockbackDecay: 25
+  stunDuration: 0.25
+  healthBarWidth: 1.2
+  healthBarHeight: 2.2
   lostSightBehavior: 0
   patrolPoints: []
 --- !u!195 &1721614474
@@ -3358,17 +3403,21 @@ MonoBehaviour:
   attackRange: 2
   attackAngle: 100
   attackCooldown: 0.5
+  knockbackForce: 7
   aimLockDuration: 0.25
   attackLayers:
     serializedVersion: 2
     m_Bits: 4294967295
-  alwaysFaceMouse: 1
+  alwaysFaceMouse: 0
   dodgeKey: 304
   dodgeDistance: 4
   dodgeDuration: 0.35
   dodgeCooldown: 1
   invincibleRatio: 0.8
   dodgeTrigger: Roll
+  hpPerLevel: 10
+  attackPerLevel: 2
+  defensePerLevel: 0
   weaponSocket: {fileID: 1869326416}
   shieldSocket: {fileID: 1869326415}
   equippedWeapon: {fileID: 0}
@@ -3393,6 +3442,11 @@ MonoBehaviour:
   m_IgnoreFromBuild: 1
   m_ApplyToChildren: 1
   m_AffectedAgents: ffffffff
+--- !u!4 &1869326419 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4684403152539725594, guid: c564c8c0d0cdc45429417f315e9f3e41, type: 3}
+  m_PrefabInstance: {fileID: 1869326412}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &2079615086
 GameObject:
   m_ObjectHideFlags: 0

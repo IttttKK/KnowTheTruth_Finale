@@ -139,6 +139,13 @@ MonoBehaviour:
   rangeHysteresis: 1.2
   turnSpeed: 10
   ignoreHeight: 0
+  attackWindup: 0.5
+  interruptible: 1
+  knockbackResistance: 1
+  knockbackDecay: 25
+  stunDuration: 0.25
+  healthBarWidth: 1.2
+  healthBarHeight: 2.2
   lostSightBehavior: 0
   patrolPoints: []
 --- !u!195 &7373811776980753040

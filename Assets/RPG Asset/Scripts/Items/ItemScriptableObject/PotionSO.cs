@@ -4,13 +4,21 @@ using UnityEngine;
 public class PotionSO : ItemSO
 {
     [Header("Potion Settings")]
-    public int healAmount = 20;
+    [Tooltip("ฟื้นเลือดกี่เปอร์เซ็นต์ของ HP สูงสุด (25 = ฟื้น 1 ใน 4 ของหลอด)")]
+    [Range(1, 100)] public int healPercent = 25;
+
+    // จำนวน HP ที่จะฟื้นจริงของผู้เล่นคนนี้ (ปัดขึ้น และอย่างน้อย 1)
+    public int GetHealAmount(Player player)
+    {
+        return Mathf.Max(1, Mathf.CeilToInt(player.MaxHp * healPercent / 100f));
+    }
 
     public override bool CanUse(Player player) => player.Hp < player.MaxHp;
 
     public override void ApplyEffect(Player player)
     {
-        player.Heal(healAmount);
-        Debug.Log($"{player.IdentityName} used {itemName} and recovered {healAmount} HP.");
+        int amount = GetHealAmount(player);
+        player.Heal(amount);
+        Debug.Log($"{player.IdentityName} used {itemName} and recovered {healPercent}% ({amount} HP).");
     }
 }
