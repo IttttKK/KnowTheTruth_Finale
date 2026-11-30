@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.AI;
 
 [RequireComponent(typeof(NavMeshAgent))]
-public class Enemy : Character
+public class Enemy : Character, IAttackAnimationListener
 {
     // เลือกได้ทีละตัวว่าหลุดระยะมองเห็นแล้วจะกลับไปยืนเฉยๆ ที่จุดเกิด หรือเดิน patrol ต่อ
     public enum LostSightBehavior { StandStill, Patrol }
@@ -36,6 +36,28 @@ public class Enemy : Character
     [SerializeField] private float knockbackDecay = 25f;
     [SerializeField] private float stunDuration = 0.25f;
 
+    [Header("Stagger Balance — กันโดนตีขัดจังหวะไม่รู้จบ ศัตรูจะได้มีโอกาสตีสวน")]
+    [Tooltip("ง้างท่าไปกี่ % แล้วจะ 'ล็อกท่า' (super armor): หลังจุดนี้โดนตีก็ไม่กระเด็น ไม่ถูกขัด แต่ยังเสียเลือดปกติ  0 = ล็อกท่าตั้งแต่เริ่ม, 1 = ขัดได้ตลอดช่วงง้าง (เหมือนเดิม)")]
+    [SerializeField, Range(0f, 1f)] private float armorStartProgress = 0.5f;
+    [Tooltip("หลังกระเด็น/มึนจบแล้ว ภูมิคุ้มกันการกระเด็นต่ออีกกี่วินาที (กันโดนสะดุดซ้ำๆ จนไม่ได้ขยับ) ดาเมจยังเข้าปกติ")]
+    [SerializeField, Min(0f)] private float staggerImmunity = 0.8f;
+
+    [Header("Animator")]
+    [Tooltip("ถ้า Animator ของคุณใช้ Float (เช่น Speed/MoveSpeed) คุมการเดิน ใส่ชื่อ parameter ตรงนี้ จะส่งความเร็วจริงของ NavMeshAgent (0-1) ให้ทุกเฟรม เว้นว่าง = ใช้แค่ State (Int)")]
+    [SerializeField] private string speedParameter = "";
+
+    [Header("Attack Hitbox — ดาเมจเกิดตาม Animation Event")]
+    [Tooltip("เปิด = หลังง้างท่าเสร็จ จะเล่นอนิเมชันตี แล้วรอ Animation Event (HitStart/HitEnd) เปิด AttackHitbox ที่ติดบนตัว/อาวุธศัตรู ปิด = ตีทันทีหลังง้างท่าเหมือนเดิม")]
+    [SerializeField] private bool useAnimationHitbox = false;
+    [Tooltip("กันค้าง: ถ้า Animation Event AttackEnd ไม่มา จะจบท่าเองหลังเวลานี้ (วินาที)")]
+    [SerializeField] private float maxAttackAnimationTime = 1.5f;
+
+    [Header("Debug")]
+    [Tooltip("เปิดแล้วจะ log ทุกครั้งที่เปลี่ยน state และทุกครั้งที่ส่งค่า State ไป Animator")]
+    [SerializeField] private bool debugAI = false;
+    [Tooltip("ดูได้ตอน Play: state ที่ศัตรูอยู่จริงตอนนี้ (อ่านอย่างเดียว)")]
+    [SerializeField] private string debugStateName;
+
     [Header("Health Bar")]
     [SerializeField] private float healthBarWidth = 1.2f;
     [SerializeField] private float healthBarHeight = 2.2f;
@@ -49,6 +71,10 @@ public class Enemy : Character
     private Player player;
     private Vector3 spawnPosition;
     private EnemyState currentState;
+    private bool speedParameterValid;
+    private AttackHitbox[] hitboxes;
+    private bool waitingForAnimation;
+    private bool attackAnimationDone;
     private float lastAttackTime = float.NegativeInfinity; // เก็บไว้ที่ Enemy เพื่อให้ cooldown ไม่ถูกรีเซ็ตตอนเปลี่ยน state
 
     // ตัวคูณที่ลูกหลาน (เช่น บอสตอนโกรธ) ปรับได้
@@ -65,6 +91,8 @@ public class Enemy : Character
     // knockback / stun
     private Vector3 knockbackVelocity;
     private bool stunned;
+    private bool attackCommitted;      // ง้างท่าเลยจุดล็อกแล้ว (super armor)
+    private float staggerImmuneUntil;  // ช่วงภูมิคุ้มกันการกระเด็นหลังโดนสะดุด
     private float stunUntil;
     private bool stunWasStopped;
 
@@ -113,6 +141,13 @@ public class Enemy : Character
         agent = GetComponent<NavMeshAgent>();
         animator = GetComponentInChildren<Animator>();
         spawnPosition = transform.position;
+        ValidateAnimator();
+
+        hitboxes = GetComponentsInChildren<AttackHitbox>(true);
+        if (useAnimationHitbox && hitboxes.Length == 0)
+        {
+            Debug.LogWarning($"{name}: 'Use Animation Hitbox' is on but no AttackHitbox was found in children. Falling back to instant attack.");
+        }
 
         // แถบเลือดเหนือหัว: เพิ่มให้อัตโนมัติ ไม่ต้องตั้งค่าใน Prefab
         EnemyHealthBar bar = GetComponent<EnemyHealthBar>();
@@ -144,6 +179,8 @@ public class Enemy : Character
             knockbackVelocity = Vector3.MoveTowards(knockbackVelocity, Vector3.zero, knockbackDecay * deltaTime);
         }
 
+        UpdateSpeedParameter();
+
         // มึนหลังโดนตี: หยุดคิดชั่วคราว
         if (stunned)
         {
@@ -159,6 +196,8 @@ public class Enemy : Character
     {
         currentState?.Exit();
         currentState = newState;
+        debugStateName = newState.GetType().Name;
+        if (debugAI) Debug.Log($"{name}: -> {debugStateName}");
         currentState.Enter();
     }
 
@@ -237,12 +276,70 @@ public class Enemy : Character
         transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, Mathf.Clamp01(turnSpeed * deltaTime));
     }
 
+    // ตรวจ Animator ตอนเริ่ม: ถ้าตั้งค่าไม่ตรงกับโค้ด จะเตือนใน Console พร้อมบอกสิ่งที่ขาด
+    private void ValidateAnimator()
+    {
+        if (animator == null)
+        {
+            Debug.LogWarning($"{name}: no Animator found on this object or its children, so no animations will play.");
+            return;
+        }
+        if (!animator.enabled)
+        {
+            Debug.LogWarning($"{name}: the Animator component on '{animator.gameObject.name}' is disabled.");
+        }
+        if (GetComponentsInChildren<Animator>(true).Length > 1)
+        {
+            Debug.LogWarning($"{name}: found more than one Animator (code drives the one on '{animator.gameObject.name}'). " +
+                             "If the visible model uses a different one, the 'State' parameter will change on the wrong Animator.");
+        }
+        if (animator.runtimeAnimatorController == null)
+        {
+            Debug.LogWarning($"{name}: Animator has no Controller assigned.");
+            return;
+        }
+
+        if (!HasAnimatorParameter("State", AnimatorControllerParameterType.Int))
+        {
+            Debug.LogWarning($"{name}: Animator Controller has no Int parameter named 'State' (0 = idle, 1 = walk). " +
+                             "Walk animation is driven by this parameter. Add it, or set 'Speed Parameter' to use a Float instead.");
+        }
+
+        if (!string.IsNullOrEmpty(speedParameter))
+        {
+            speedParameterValid = HasAnimatorParameter(speedParameter, AnimatorControllerParameterType.Float);
+            if (!speedParameterValid)
+            {
+                Debug.LogWarning($"{name}: Animator has no Float parameter named '{speedParameter}'.");
+            }
+        }
+    }
+
+    private bool HasAnimatorParameter(string parameterName, AnimatorControllerParameterType type)
+    {
+        foreach (AnimatorControllerParameter parameter in animator.parameters)
+        {
+            if (parameter.name == parameterName && parameter.type == type) return true;
+        }
+        return false;
+    }
+
+    // ส่งความเร็วจริงของ agent (0-1) ให้ Animator ที่คุมการเดินด้วย Float / Blend Tree
+    private void UpdateSpeedParameter()
+    {
+        if (animator == null || !speedParameterValid) return;
+
+        float normalized = agent.speed > 0.01f ? Mathf.Clamp01(agent.velocity.magnitude / agent.speed) : 0f;
+        animator.SetFloat(speedParameter, normalized);
+    }
+
     // ให้แต่ละ state สั่งอนิเมชันตามที่ทำอยู่ (0 = idle, 1 = walk) ไม่ผูกกับ state ใด state หนึ่งโดยเฉพาะ
     public void SetMovementState(int state)
     {
         if (animator != null)
         {
             animator.SetInteger("State", state);
+            if (debugAI) Debug.Log($"{name}: Animator 'State' = {state} (Animator on '{animator.gameObject.name}')");
         }
     }
 
@@ -253,6 +350,7 @@ public class Enemy : Character
     protected virtual float WindupDuration => attackWindup;
     protected virtual float TelegraphRadius => AttackExitRange;
     protected virtual bool ShowTelegraphArea => true; // ศัตรูยิงไกลปิดตัวนี้ (ไม่มีวงแดงที่พื้น)
+    protected virtual bool UsesAnimationHitbox => useAnimationHitbox && hitboxes != null && hitboxes.Length > 0;
 
     // State เรียกตัวนี้: เช็ค cooldown ที่เดียว แล้วเริ่มท่าตี (ง้าง -> ตี)
     public bool TryAttack()
@@ -269,6 +367,7 @@ public class Enemy : Character
     private IEnumerator AttackRoutine()
     {
         isAttacking = true;
+        attackCommitted = armorStartProgress <= 0f;
         BeginAttackPlan();
 
         float windup = Mathf.Max(0.05f, WindupDuration);
@@ -284,6 +383,7 @@ public class Enemy : Character
         {
             elapsed += Time.deltaTime;
             float progress = Mathf.Clamp01(elapsed / windup);
+            if (progress >= armorStartProgress) attackCommitted = true;
 
             // ติดตามผู้เล่นแค่ครึ่งแรก แล้วล็อกทิศ ผู้เล่นจะหลบข้างทันถ้าไหวตัว
             if (progress < 0.5f) FacePlayer(Time.deltaTime);
@@ -292,28 +392,65 @@ public class Enemy : Character
             yield return null;
         }
         HideTelegraph();
+        attackCommitted = true; // ช่วงลงมือ/เล่นท่าตี ล็อกท่าเสมอ
 
-        // ลงมือจริง: ถ้าผู้เล่นหลุดวงแดงแล้ว (หรือกลิ้งหลบด้วย i-frame) ก็พลาด
+        // ลงมือจริง: โหมดปกติ ถ้าผู้เล่นหลุดวงแดงแล้ว (หรือกลิ้งหลบด้วย i-frame) ก็พลาด
+        // โหมด Animation Hitbox: เล่นท่าตีเสมอ แล้วให้ hitbox ตัดสินว่าโดนไหม
         if (!IsDead && IsPlayerTargetable)
         {
-            if (!ShowTelegraphArea || DistanceToPlayer() <= radius)
+            if (!ShowTelegraphArea || UsesAnimationHitbox || DistanceToPlayer() <= radius)
             {
                 PerformAttack();
             }
         }
 
+        // รอท่าตีเล่นจนจบ (Animation Event AttackEnd) ระหว่างนั้น hitbox ถูกเปิด-ปิดโดย HitStart/HitEnd
+        if (waitingForAnimation)
+        {
+            float waited = 0f;
+            while (waitingForAnimation && !attackAnimationDone && !IsDead && waited < maxAttackAnimationTime)
+            {
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            EndHitboxes();
+            waitingForAnimation = false;
+        }
+
         lastAttackTime = Time.time;
         isAttacking = false;
+        attackCommitted = false;
         attackRoutine = null;
     }
 
-    private void CancelAttack()
+    // restartCooldown = false: ท่าที่ถูกขัด "ไม่นับว่าตีไปแล้ว" ศัตรูตีใหม่ได้ทันทีที่หายมึน (ไม่ต้องรอ cooldown ใหม่ทั้งก้อน)
+    private void CancelAttack(bool restartCooldown = true)
     {
         if (attackRoutine != null) StopCoroutine(attackRoutine);
         attackRoutine = null;
         isAttacking = false;
-        lastAttackTime = Time.time;
+        attackCommitted = false;
+        if (restartCooldown) lastAttackTime = Time.time;
+        waitingForAnimation = false;
+        EndHitboxes();
         HideTelegraph();
+    }
+
+    // รับสัญญาณจาก AttackAnimationEvents (Animation Event: AttackStart / AttackEnd)
+    public void OnAttackStart() { }
+
+    public void OnAttackEnd()
+    {
+        attackAnimationDone = true;
+    }
+
+    private void EndHitboxes()
+    {
+        if (hitboxes == null) return;
+        foreach (AttackHitbox hitbox in hitboxes)
+        {
+            if (hitbox != null) hitbox.End();
+        }
     }
 
     protected void TriggerAttackAnimation()
@@ -329,6 +466,15 @@ public class Enemy : Character
     public virtual void PerformAttack()
     {
         TriggerAttackAnimation();
+
+        if (UsesAnimationHitbox)
+        {
+            // ดาเมจเกิดจาก AttackHitbox ตาม Animation Event ไม่ใช่ทันที (AttackRoutine จะรอจนท่าจบ)
+            waitingForAnimation = true;
+            attackAnimationDone = false;
+            return;
+        }
+
         Attack(player);
     }
 
@@ -362,14 +508,18 @@ public class Enemy : Character
     {
         if (IsDead) return;
 
+        // ล็อกท่าแล้ว (super armor) หรือเพิ่งโดนสะดุดไป: ไม่กระเด็น ไม่มึน (ดาเมจยังเข้าตามปกติ)
+        if (attackCommitted || Time.time < staggerImmuneUntil) return;
+
         force *= 1f - knockbackResistance;
         direction.y = 0f;
         if (force <= 0.01f || direction.sqrMagnitude < 0.0001f) return;
 
         knockbackVelocity = direction.normalized * force;
 
-        if (interruptible) CancelAttack(); // ตีสวนทันตอนง้างท่า = ขัดจังหวะได้
+        if (interruptible) CancelAttack(false); // ตีสวนทันตอนเริ่มง้างท่า = ขัดจังหวะได้ แต่ไม่โดนบังคับรอ cooldown ใหม่
         Stun(stunDuration);
+        staggerImmuneUntil = Time.time + stunDuration + staggerImmunity;
     }
 
     private void Stun(float duration)

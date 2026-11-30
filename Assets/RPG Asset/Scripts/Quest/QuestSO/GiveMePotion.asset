@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fb88a4ef6df26694dba4891b8f3a1696, type: 3}
+  m_Name: GiveMePotion
+  m_EditorClassIdentifier: 
+  questTitle: New Quest
+  description: 
+  completeText: Thank you for your help!
+  type: 1
+  targetEnemyType: 
+  targetItem: {fileID: 11400000, guid: b1ec78965b20557459d6dbf0c99bad3d, type: 2}
+  requiredAmount: 1
+  rewardGold: 50
+  rewardExp: 100
+  rewardItem: {fileID: 11400000, guid: c96666432ef0627419a2bd871db213c2, type: 2}

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public class Player : Character
+public class Player : Character, IAttackAnimationListener
 {
     [Header("Movement")]
     [SerializeField] private float movementSpeed = 5f;
@@ -22,6 +22,12 @@ public class Player : Character
     [SerializeField] private LayerMask attackLayers = ~0;
     [Tooltip("เปิด = ตัวละครหันตามเมาส์ตลอด (แบบ twin-stick), ปิด = หันตามทิศเดิน และหันตามเมาส์เฉพาะตอนตี")]
     [SerializeField] private bool alwaysFaceMouse = false;
+
+    [Header("Attack Animation Hitbox — ดาเมจเกิดตามจังหวะ Animation Event")]
+    [Tooltip("เปิด = ไม่ตีทันทีที่คลิก แต่เล่นท่าตีแล้วรอ Animation Event (HitStart/HitEnd) เปิด AttackHitbox ที่ติดบนอาวุธ/ตัวละคร ปิด = ตีแบบวงพัดทันทีเหมือนเดิม")]
+    [SerializeField] private bool useAnimationHitbox = false;
+    [Tooltip("กันค้าง: ถ้า Animation Event AttackEnd ไม่มา จะปลดล็อกการตีเองหลังเวลานี้ (วินาที)")]
+    [SerializeField] private float maxAttackDuration = 1.2f;
 
     [Header("Dodge Roll")]
     [SerializeField] private KeyCode dodgeKey = KeyCode.LeftShift;
@@ -48,6 +54,9 @@ public class Player : Character
     private float nextAttackTime;
     private float facingLockUntil;
     private readonly HashSet<IDamageable> hitTargets = new HashSet<IDamageable>();
+    private AttackHitbox[] hitboxes;
+    private bool attackInProgress;
+    private float attackFailsafeTime;
 
     // dodge state
     private bool isDodging;
@@ -58,6 +67,7 @@ public class Player : Character
     private bool hasDodgeTrigger;
 
     public bool IsDodging => isDodging;
+    public bool IsAttacking => attackInProgress;
     public bool IsInvincible => Time.time < invincibleUntil;
 
     protected override Color DamageTextColor => new Color(1f, 0.35f, 0.3f);
@@ -96,6 +106,12 @@ public class Player : Character
         animator = GetComponent<Animator>();
         hasDodgeTrigger = HasAnimatorParameter(dodgeTrigger);
 
+        hitboxes = GetComponentsInChildren<AttackHitbox>(true);
+        if (useAnimationHitbox && hitboxes.Length == 0)
+        {
+            Debug.LogWarning("Player: 'Use Animation Hitbox' is on but no AttackHitbox was found in children. Falling back to instant arc attack.");
+        }
+
         // ของที่ใส่ไว้ใน Inspector ตั้งแต่ต้น: สวมจริงผ่าน Equip() เพื่อให้โบนัสและโมเดลถูกนับ
         EquipmentSO startWeapon = equippedWeapon;
         EquipmentSO startShield = equippedShield;
@@ -122,6 +138,9 @@ public class Player : Character
             currentVelocity.y = -2f;
             velocity = currentVelocity;
         }
+
+        // กันค้าง: ถ้า Animation Event AttackEnd ไม่มา ปลดล็อกการตีเอง
+        if (attackInProgress && Time.time >= attackFailsafeTime) EndAttack();
 
         // ระหว่างกลิ้ง: ล็อกการควบคุมทั้งหมด (เดิน/ตี/กระโดด/โต้ตอบ) จนกว่าจะกลิ้งเสร็จ
         if (isDodging)
@@ -182,7 +201,7 @@ public class Player : Character
 
     private void HandleFacing(Vector3 moveDirection)
     {
-        if (Time.time < facingLockUntil) return; // เพิ่งตี: คงทิศที่หันตามเมาส์ไว้ก่อน
+        if (attackInProgress || Time.time < facingLockUntil) return; // กำลังตี/เพิ่งตี: คงทิศที่หันตามเมาส์ไว้ก่อน
 
         if (alwaysFaceMouse)
         {
@@ -237,7 +256,7 @@ public class Player : Character
 
     private void TryAttack()
     {
-        if (Time.time < nextAttackTime) return;
+        if (attackInProgress || Time.time < nextAttackTime) return;
         nextAttackTime = Time.time + attackCooldown;
 
         // หันไปทางเมาส์ทันทีแล้วล็อกทิศไว้ช่วงสั้นๆ ให้ภาพตรงกับทิศที่ตีจริง
@@ -247,6 +266,13 @@ public class Player : Character
 
         animator.SetTrigger("Attack");
         AudioManager.Play(Sfx.Swing);
+
+        if (useAnimationHitbox && hitboxes != null && hitboxes.Length > 0)
+        {
+            attackInProgress = true;
+            attackFailsafeTime = Time.time + maxAttackDuration;
+            return; // ดาเมจเกิดตอน Animation Event (HitStart..HitEnd) เปิด AttackHitbox
+        }
 
         // ตีเป็นวงกว้าง: หาทุกอย่างในรัศมี แล้วกรองเฉพาะที่อยู่ในมุมหน้าตัว (ตีได้หลายเป้าหมายพร้อมกัน)
         Vector3 origin = transform.position + transform.up * 0.8f;
@@ -282,11 +308,36 @@ public class Player : Character
         if (hitCount > 0) AudioManager.Play(Sfx.Hit);
     }
 
+    // รับสัญญาณจาก AttackAnimationEvents (Animation Event: AttackStart / AttackEnd)
+    public void OnAttackStart()
+    {
+        attackInProgress = true;
+        attackFailsafeTime = Time.time + maxAttackDuration;
+    }
+
+    public void OnAttackEnd()
+    {
+        EndAttack();
+    }
+
+    // ปลดล็อกการตีและปิด hitbox ทุกอัน (เรียกเมื่อจบท่า, ถูกตีสะดุด, กลิ้ง, ตาย, เกิดใหม่)
+    private void EndAttack()
+    {
+        attackInProgress = false;
+        if (hitboxes == null) return;
+        foreach (AttackHitbox hitbox in hitboxes)
+        {
+            if (hitbox != null) hitbox.End();
+        }
+    }
+
     // ---------- Dodge Roll ----------
 
     private bool TryStartDodge(Vector3 moveDirection)
     {
         if (!isGrounded || Time.time < nextDodgeTime) return false;
+
+        EndAttack(); // กลิ้งตัดท่าตีได้ (hitbox ปิดทันที)
 
         // กลิ้งไปทางที่กดเดินอยู่ ถ้าไม่ได้กดอะไรให้กลิ้งไปข้างหน้า
         dodgeDirection = moveDirection != Vector3.zero ? moveDirection : FlatForward();
@@ -455,6 +506,7 @@ public class Player : Character
         if (Hp > 0)
         {
             animator.SetTrigger("Hit");
+            EndAttack(); // โดนตีสะดุดกลางท่า: ปิด hitbox ทันที
             AudioManager.Play(Sfx.PlayerHurt);
         }
         else
@@ -466,6 +518,7 @@ public class Player : Character
     public override void Die(Character attacker)
     {
         Debug.Log($"{IdentityName} has died.");
+        EndAttack();
         this.enabled = false;
         GameManager.Instance?.OnPlayerDeath();
     }
@@ -474,6 +527,18 @@ public class Player : Character
     {
         base.Heal(amount);
         UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
+    }
+
+    // วาร์ปไปตำแหน่งที่กำหนดโดยไม่ฟื้นเลือด (ใช้ตอนตกแมพ): ล้างความเร็วตกและท่าตี/กลิ้งที่ค้าง
+    public void TeleportTo(Vector3 pos)
+    {
+        EndAttack();
+        isDodging = false;
+        velocity = Vector3.zero;
+
+        controller.enabled = false; // ต้องปิดก่อนย้าย ไม่งั้น CharacterController จะดึงตำแหน่งกลับ
+        transform.position = pos;
+        controller.enabled = true;
     }
 
     public void RespawnAt(Vector3 pos)
@@ -491,6 +556,7 @@ public class Player : Character
         nextAttackTime = 0f;
         nextDodgeTime = 0f;
         facingLockUntil = 0f;
+        EndAttack();
 
         animator.SetBool("isDead", false);
         controller.enabled = true;
