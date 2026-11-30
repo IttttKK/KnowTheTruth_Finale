@@ -179,6 +179,16 @@ public class GameManager : MonoBehaviour
         checkPoint = pos;
     }
 
+    public Vector3 CheckpointPosition => checkPoint;
+
+    // วาร์ปผู้เล่นกลับ checkpoint ล่าสุด (เช่น ตกแมพ) ไม่ฟื้นเลือด ไม่หัก Life
+    public bool TeleportPlayerToCheckpoint()
+    {
+        if (isGameEnded || player == null || player.IsDead) return false;
+        player.TeleportTo(checkPoint);
+        return true;
+    }
+
     public void EnterWinZone()
     {
         if (isGameEnded) return;

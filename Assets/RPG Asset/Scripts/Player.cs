@@ -39,6 +39,15 @@ public class Player : Character, IAttackAnimationListener
     [Tooltip("ชื่อ Trigger ใน Animator (ไม่มีก็ได้ จะข้ามไปเอง)")]
     [SerializeField] private string dodgeTrigger = "Roll";
 
+    [Header("Stamina — ใช้กับการกลิ้ง")]
+    [SerializeField] private float maxStamina = 100f;
+    [Tooltip("ใช้ stamina ต่อการกลิ้ง 1 ครั้ง (ถ้า stamina ไม่พอ กลิ้งไม่ได้)")]
+    [SerializeField] private float dodgeStaminaCost = 30f;
+    [Tooltip("ฟื้น stamina ต่อวินาที")]
+    [SerializeField] private float staminaRegenPerSecond = 30f;
+    [Tooltip("หลังใช้ stamina แล้วรอกี่วินาทีก่อนเริ่มฟื้น")]
+    [SerializeField] private float staminaRegenDelay = 0.8f;
+
     [Header("Level Up Bonus (ต่อ 1 เลเวล) — ได้เมื่อ GameManager แจ้งว่าเลเวลอัป")]
     [SerializeField] private int hpPerLevel = 10;
     [SerializeField] private int attackPerLevel = 2;
@@ -66,6 +75,13 @@ public class Player : Character, IAttackAnimationListener
     private Vector3 dodgeDirection;
     private bool hasDodgeTrigger;
 
+    private float stamina;
+    private float nextStaminaRegenTime;
+    private float lastStaminaDeniedTime = -10f;
+
+    public float Stamina => stamina;
+    public float MaxStamina => maxStamina;
+    public float LastStaminaDeniedTime => lastStaminaDeniedTime; // ให้ HUD กะพริบแดงตอนกลิ้งไม่ได้
     public bool IsDodging => isDodging;
     public bool IsAttacking => attackInProgress;
     public bool IsInvincible => Time.time < invincibleUntil;
@@ -106,6 +122,9 @@ public class Player : Character, IAttackAnimationListener
         animator = GetComponent<Animator>();
         hasDodgeTrigger = HasAnimatorParameter(dodgeTrigger);
 
+        stamina = maxStamina;
+        if (FindFirstObjectByType<StaminaHud>() == null) gameObject.AddComponent<StaminaHud>(); // แถบ stamina บนจอ
+
         hitboxes = GetComponentsInChildren<AttackHitbox>(true);
         if (useAnimationHitbox && hitboxes.Length == 0)
         {
@@ -138,6 +157,8 @@ public class Player : Character, IAttackAnimationListener
             currentVelocity.y = -2f;
             velocity = currentVelocity;
         }
+
+        RegenStamina();
 
         // กันค้าง: ถ้า Animation Event AttackEnd ไม่มา ปลดล็อกการตีเอง
         if (attackInProgress && Time.time >= attackFailsafeTime) EndAttack();
@@ -331,11 +352,40 @@ public class Player : Character, IAttackAnimationListener
         }
     }
 
+    // ---------- Stamina ----------
+
+    // ฟื้น stamina เมื่อพ้นช่วงรอ และไม่ได้กำลังกลิ้ง
+    private void RegenStamina()
+    {
+        if (isDodging || stamina >= maxStamina || Time.time < nextStaminaRegenTime) return;
+        stamina = Mathf.Min(maxStamina, stamina + staminaRegenPerSecond * Time.deltaTime);
+    }
+
+    private void DenyDodge()
+    {
+        // ข้อความเตือนไม่ให้รัวทุกเฟรมถ้ากดค้าง
+        if (Time.time - lastStaminaDeniedTime > 0.8f)
+        {
+            FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "No stamina", new Color(1f, 0.7f, 0.3f), 4f, 0.8f);
+        }
+        lastStaminaDeniedTime = Time.time;
+    }
+
     // ---------- Dodge Roll ----------
 
     private bool TryStartDodge(Vector3 moveDirection)
     {
         if (!isGrounded || Time.time < nextDodgeTime) return false;
+
+        // stamina ไม่พอ: กลิ้งไม่ได้ (เช็คหลังเงื่อนไข cooldown/พื้น เพื่อไม่หัก stamina โดยเปล่าประโยชน์)
+        float cost = Mathf.Min(dodgeStaminaCost, maxStamina);
+        if (stamina < cost)
+        {
+            DenyDodge();
+            return false;
+        }
+        stamina -= cost;
+        nextStaminaRegenTime = Time.time + staminaRegenDelay;
 
         EndAttack(); // กลิ้งตัดท่าตีได้ (hitbox ปิดทันที)
 
@@ -555,6 +605,7 @@ public class Player : Character, IAttackAnimationListener
         invincibleUntil = 0f;
         nextAttackTime = 0f;
         nextDodgeTime = 0f;
+        stamina = maxStamina;
         facingLockUntil = 0f;
         EndAttack();
 
