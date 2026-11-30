@@ -2,9 +2,32 @@ using UnityEngine;
 
 // NPC ให้ภารกิจ: วางบน NPC ที่มี Collider และอยู่บน interactableLayer ผู้เล่นกด E เพื่อคุย
 // ขั้นตอน: รับภารกิจ → (ทำภารกิจ) → กลับมาคุยอีกครั้งเพื่อรับรางวัล
-public class QuestGiver : Identity, IInteractable
+public class QuestGiver : Identity, IInteractable, IInteractPrompt
 {
     [SerializeField] private QuestSO quest;
+
+    [Header("ป้าย Interact (เปลี่ยนตามสถานะภารกิจ)")]
+    [SerializeField] private string newQuestPrompt = "[E] Talk <color=#FFD54A>(New Quest!)</color>";
+    [SerializeField] private string inProgressPrompt = "[E] Talk";
+    [SerializeField] private string turnInPrompt = "[E] Turn in <color=#7CFC7C>(Complete!)</color>";
+    [SerializeField] private string completedPrompt = "[E] Talk";
+
+    public string InteractPrompt
+    {
+        get
+        {
+            QuestManager manager = QuestManager.Instance;
+            if (manager == null || quest == null) return inProgressPrompt;
+
+            switch (manager.GetState(quest))
+            {
+                case QuestState.NotAccepted: return newQuestPrompt;
+                case QuestState.InProgress: return inProgressPrompt;
+                case QuestState.ReadyToTurnIn: return turnInPrompt;
+                default: return completedPrompt;
+            }
+        }
+    }
 
     public void Use(Player player)
     {

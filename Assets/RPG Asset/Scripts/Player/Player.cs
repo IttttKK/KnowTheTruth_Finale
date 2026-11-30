@@ -124,6 +124,7 @@ public class Player : Character, IAttackAnimationListener
 
         stamina = maxStamina;
         if (FindFirstObjectByType<StaminaHud>() == null) gameObject.AddComponent<StaminaHud>(); // แถบ stamina บนจอ
+        if (GetComponent<InteractPromptUI>() == null) gameObject.AddComponent<InteractPromptUI>(); // ป้าย "[E] ..." เหนือของที่กดได้
 
         hitboxes = GetComponentsInChildren<AttackHitbox>(true);
         if (useAnimationHitbox && hitboxes.Length == 0)
@@ -433,16 +434,49 @@ public class Player : Character, IAttackAnimationListener
 
     void Interaction()
     {
-        RaycastHit hit;
-        if (Physics.Raycast(transform.position + transform.up * 0.8f, transform.forward, out hit, interactRange, interactableLayer))
+        IInteractable interactable = FindInteractable(out Collider hitCollider);
+        if (interactable != null)
         {
-            Debug.Log("Interacted with: " + hit.collider.name);
-            IInteractable interactable = hit.collider.GetComponentInParent<IInteractable>();
-            if (interactable != null)
+            Debug.Log("Interacted with: " + hitCollider.name);
+            interactable.Use(this);
+        }
+    }
+
+    // หาสิ่งที่กด E ได้ตอนนี้ (ปุ่ม E และป้าย InteractPromptUI ใช้เมธอดเดียวกัน)
+    // 1) ของที่อยู่ตรงหน้า (ยิง ray ไปข้างหน้าเหมือนเดิม)  2) ถ้าไม่มี เอาอันที่ใกล้ที่สุดในรัศมี interactRange
+    public IInteractable FindInteractable(out Collider hitCollider)
+    {
+        hitCollider = null;
+        Vector3 origin = transform.position + transform.up * 0.8f;
+
+        if (Physics.Raycast(origin, transform.forward, out RaycastHit hit, interactRange, interactableLayer))
+        {
+            IInteractable front = hit.collider.GetComponentInParent<IInteractable>();
+            if (front != null)
             {
-                interactable.Use(this);
+                hitCollider = hit.collider;
+                return front;
             }
         }
+
+        IInteractable best = null;
+        float bestDistance = float.MaxValue;
+        foreach (Collider col in Physics.OverlapSphere(origin, interactRange, interactableLayer))
+        {
+            if (col.transform.IsChildOf(transform)) continue; // ไม่นับตัวเอง
+
+            IInteractable candidate = col.GetComponentInParent<IInteractable>();
+            if (candidate == null) continue;
+
+            float distance = (col.ClosestPoint(origin) - origin).sqrMagnitude;
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = candidate;
+                hitCollider = col;
+            }
+        }
+        return best;
     }
 
     private void OnDrawGizmosSelected()

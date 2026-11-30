@@ -1,9 +1,14 @@
 using UnityEngine;
 
-public class Door : Identity, IInteractable
+public class Door : Identity, IInteractable, IInteractPrompt
 {
     [SerializeField] private bool isOpen = true;
+    [Header("ป้าย Interact")]
+    [SerializeField] private string openPrompt = "[E] Open Door";
+    [SerializeField] private string closePrompt = "[E] Close Door";
     private Animator animator;
+
+    public string InteractPrompt => isOpen ? closePrompt : openPrompt;
 
     private void Awake()
     {

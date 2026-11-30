@@ -2,11 +2,15 @@ using System.Collections.Generic;
 using UnityEngine;
 
 // Interactable (กด E) เหมือน Door/Switch เดิม: เปิดครั้งเดียวแล้วเก็บไอเทมทั้งหมดในหีบเข้ากระเป๋า
-public class TreasureChest : Identity, IInteractable
+public class TreasureChest : Identity, IInteractable, IInteractPrompt
 {
     [SerializeField] private bool isOpen = false;
+    [SerializeField] private string promptText = "[E] Open Chest";
     [SerializeField] private List<ItemSO> lootItems = new List<ItemSO>();
     private Animator animator;
+
+    // เปิดแล้ว (หีบว่าง) ไม่ต้องโชว์ป้าย
+    public string InteractPrompt => isOpen ? null : promptText;
 
     private void Awake()
     {

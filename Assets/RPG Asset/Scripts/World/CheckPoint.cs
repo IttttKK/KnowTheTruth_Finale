@@ -1,9 +1,14 @@
 using UnityEngine;
 
 // กด E ที่จุดเช็คพอยท์: บันทึกจุดเกิดใหม่ + เซฟเกมอัตโนมัติ
-public class CheckPoint : Identity, IInteractable
+// เดินเข้าใกล้จะมีป้าย "[E] ..." ลอยขึ้นมา (InteractPromptUI บน Player)
+public class CheckPoint : Identity, IInteractable, IInteractPrompt
 {
+    [SerializeField] private string promptText = "[E] Activate Checkpoint";
+
     private bool used;
+
+    public string InteractPrompt => used ? null : promptText;
 
     public void Use(Player player)
     {

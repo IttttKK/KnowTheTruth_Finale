@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: SmallPotion
   m_EditorClassIdentifier: 
   itemName: SmallPotion
-  icon: {fileID: 0}
+  icon: {fileID: 994223573, guid: 132358e9bf26b60458b731bf001e31db, type: 3}
   description: 
   value: 10
-  healPercent: 25
+  healPercent: 10

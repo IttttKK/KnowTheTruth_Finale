@@ -13,11 +13,15 @@ public class ShopEntry
 
 // พ่อค้า/ร้านค้า: วางบน NPC หรือวัตถุที่มี Collider แล้วอยู่บน interactableLayer
 // ผู้เล่นกด E เพื่อเปิดหน้าต่างซื้อของด้วย Gold
-public class Shop : Identity, IInteractable
+public class Shop : Identity, IInteractable, IInteractPrompt
 {
     [SerializeField] private string shopName = "Shop";
+    [Tooltip("เว้นว่าง = \"[E] {ชื่อร้าน}\"")]
+    [SerializeField] private string promptText = "";
     [Tooltip("แนะนำไม่เกิน 6 รายการ (หน้าต่างไม่มี scroll)")]
     [SerializeField] private List<ShopEntry> stock = new List<ShopEntry>();
+
+    public string InteractPrompt => string.IsNullOrEmpty(promptText) ? $"[E] {shopName}" : promptText;
 
     public void Use(Player player)
     {

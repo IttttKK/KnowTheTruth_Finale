@@ -1,34 +1,88 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEditor.SceneManagement;
+#endif
 
-// เมนูหลัก: วางสคริปต์นี้บน GameObject เปล่าในซีน "MainMenu" (ซีนแยกจากซีนเกม) แล้วสร้าง UI เองด้วยโค้ด
-// ต้องเพิ่มทั้งสองซีนใน File > Build Settings (MainMenu = index 0)
+// เมนูหลัก: วางสคริปต์นี้บน GameObject ในซีน MainMenu (ต้องเพิ่มซีนใน Build Settings, MainMenu = index 0)
+//
+// จัดวาง UI เอง (แนะนำ):
+//   1) คลิกขวาที่หัวคอมโพเนนต์ MainMenu ใน Inspector > "Create Editable UI" → ได้ Canvas + ปุ่มครบชุดในซีน
+//      (หรือสร้าง Canvas / Button เองทั้งหมดก็ได้)
+//   2) ย้าย/ย่อขยาย/เปลี่ยนสี/ใส่รูปพื้นหลัง/ฟอนต์ ได้อิสระใน Editor
+//   3) ลากปุ่มใส่ช่อง Continue / New Game / Quit (และ Settings ถ้ามี) ในคอมโพเนนต์นี้
+//      ไม่ต้องตั้ง OnClick ของปุ่มเอง สคริปต์ผูกให้ตอนเริ่มเกม (ถ้าตั้งเองด้วยจะทำงานซ้ำ 2 ครั้ง)
+// ไม่ใส่ปุ่มเลยสักปุ่ม = สร้างเมนูด้วยโค้ดแบบเดิมให้อัตโนมัติ
 public class MainMenu : MonoBehaviour
 {
     [SerializeField] private string gameTitle = "MY RPG";
     [SerializeField] private string gameSceneName = "Game";
 
-    private Button newGameButton;
+    [Header("UI ที่จัดวางเอง (ปุ่มที่ไม่ใส่ = ไม่มีปุ่มนั้น)")]
+    [SerializeField] private Button continueButton;
+    [SerializeField] private Button newGameButton;
+    [SerializeField] private Button quitButton;
+    [Tooltip("(ไม่บังคับ) ปุ่มเปิด/ปิดหน้าต่าง Settings ที่ทำเอง")]
+    [SerializeField] private Button settingsButton;
+    [Tooltip("(ไม่บังคับ) หน้าต่าง Settings ที่ทำเอง: ปุ่ม Settings จะสลับเปิด/ปิด GameObject นี้ ใส่ปุ่ม Close ในหน้าต่างแล้วตั้ง OnClick → MainMenu.CloseSettings")]
+    [SerializeField] private GameObject settingsWindow;
+    [Tooltip("(ไม่บังคับ) ข้อความชื่อเกม: ใส่แล้วจะถูกเปลี่ยนเป็น Game Title ด้านบน ไม่ใส่ = ใช้ข้อความที่พิมพ์ไว้ใน Editor")]
+    [SerializeField] private TMP_Text titleText;
+
+    [Header("ข้อความ")]
+    [SerializeField] private string overwriteConfirmText = "Overwrite save? Click again";
+    [Tooltip("ปิด = ซ่อนปุ่ม Continue เมื่อไม่มีเซฟ, เปิด = แสดงแต่กดไม่ได้")]
+    [SerializeField] private bool showContinueWhenNoSave = true;
+
     private bool confirmNewGame;
+    private string newGameOriginalLabel;
+
+    private bool HasManualUI => continueButton != null || newGameButton != null || quitButton != null || settingsButton != null;
 
     private void Start()
     {
         Time.timeScale = 1f;
 
-        Canvas canvas = RuntimeUI.CreateCanvas("MainMenuCanvas", 0);
-        RectTransform background = RuntimeUI.CreateFullScreenPanel(canvas.transform, "Background", new Color(0.05f, 0.07f, 0.12f, 1f));
-        RectTransform panel = RuntimeUI.CreatePanel(background, "Panel", new Vector2(520f, 560f), new Color(0f, 0f, 0f, 0f));
-        RuntimeUI.AddVerticalLayout(panel, 18f, 20f);
+        if (!HasManualUI)
+        {
+            BuildDefaultUI();
+            return;
+        }
 
-        RuntimeUI.CreateText(panel, gameTitle, 84, TextAlignmentOptions.Center, RuntimeUI.Gold, 150f);
+        RuntimeUI.EnsureEventSystem(); // กันลืมใส่ EventSystem ในซีน (ไม่มีแล้วกดปุ่มไม่ได้)
+        if (titleText != null) titleText.text = gameTitle;
 
-        Button continueButton = RuntimeUI.CreateButton(panel, "Continue", OnContinue, 64f, 30f);
-        continueButton.interactable = SaveSystem.HasSave;
+        Hook(continueButton, OnContinue);
+        Hook(newGameButton, OnNewGame);
+        Hook(quitButton, GameMenu.QuitGame);
+        Hook(settingsButton, ToggleSettings);
 
-        newGameButton = RuntimeUI.CreateButton(panel, "New Game", OnNewGame, 64f, 30f);
-        RuntimeUI.CreateButton(panel, "Quit", GameMenu.QuitGame, 64f, 30f);
+        if (continueButton != null)
+        {
+            bool hasSave = SaveSystem.HasSave;
+            continueButton.interactable = hasSave;
+            if (!hasSave && !showContinueWhenNoSave) continueButton.gameObject.SetActive(false);
+        }
+
+        if (newGameButton != null)
+        {
+            TMP_Text label = newGameButton.GetComponentInChildren<TMP_Text>(true);
+            newGameOriginalLabel = label != null ? label.text : "New Game";
+        }
+
+        if (settingsWindow != null) settingsWindow.SetActive(false);
     }
+
+    private static void Hook(Button button, UnityEngine.Events.UnityAction action)
+    {
+        if (button == null) return;
+        button.onClick.AddListener(() => AudioManager.Play(Sfx.UiClick));
+        button.onClick.AddListener(action);
+    }
+
+    // ---------- ปุ่ม ----------
 
     private void OnContinue()
     {
@@ -45,7 +99,7 @@ public class MainMenu : MonoBehaviour
         if (SaveSystem.HasSave && !confirmNewGame)
         {
             confirmNewGame = true;
-            RuntimeUI.SetButtonLabel(newGameButton, "Overwrite save? Click again");
+            if (newGameButton != null) RuntimeUI.SetButtonLabel(newGameButton, overwriteConfirmText);
             return;
         }
 
@@ -53,4 +107,115 @@ public class MainMenu : MonoBehaviour
         SaveSystem.PendingLoad = false;
         GameMenu.LoadScene(gameSceneName);
     }
+
+    private void ToggleSettings()
+    {
+        if (settingsWindow == null) return;
+        settingsWindow.SetActive(!settingsWindow.activeSelf);
+        CancelNewGameConfirm();
+    }
+
+    // ใช้กับปุ่ม Close ในหน้าต่าง Settings (ตั้ง OnClick เองใน Inspector)
+    public void CloseSettings()
+    {
+        if (settingsWindow != null) settingsWindow.SetActive(false);
+    }
+
+    private void CancelNewGameConfirm()
+    {
+        if (!confirmNewGame || newGameButton == null) return;
+        confirmNewGame = false;
+        RuntimeUI.SetButtonLabel(newGameButton, newGameOriginalLabel);
+    }
+
+    // ---------- เมนูแบบโค้ด (ใช้เมื่อไม่ได้ใส่ปุ่มเอง) ----------
+
+    private void BuildDefaultUI()
+    {
+        Canvas canvas = RuntimeUI.CreateCanvas("MainMenuCanvas", 0);
+        RectTransform background = RuntimeUI.CreateFullScreenPanel(canvas.transform, "Background", new Color(0.05f, 0.07f, 0.12f, 1f));
+        RectTransform panel = RuntimeUI.CreatePanel(background, "Panel", new Vector2(520f, 560f), new Color(0f, 0f, 0f, 0f));
+        RuntimeUI.AddVerticalLayout(panel, 18f, 20f);
+
+        RuntimeUI.CreateText(panel, gameTitle, 84, TextAlignmentOptions.Center, RuntimeUI.Gold, 150f);
+
+        continueButton = RuntimeUI.CreateButton(panel, "Continue", OnContinue, 64f, 30f);
+        continueButton.interactable = SaveSystem.HasSave;
+
+        newGameButton = RuntimeUI.CreateButton(panel, "New Game", OnNewGame, 64f, 30f);
+        newGameOriginalLabel = "New Game";
+        quitButton = RuntimeUI.CreateButton(panel, "Quit", GameMenu.QuitGame, 64f, 30f);
+    }
+
+#if UNITY_EDITOR
+    // คลิกขวาที่คอมโพเนนต์ > Create Editable UI : สร้างเมนูเป็น GameObject จริงในซีน แล้วผูกช่องให้ครบ จากนั้นจัดวางเองได้เลย
+    [ContextMenu("Create Editable UI")]
+    private void CreateEditableUI()
+    {
+        if (HasManualUI &&
+            !EditorUtility.DisplayDialog("Main Menu", "มีปุ่มผูกไว้แล้ว ต้องการสร้างชุดใหม่ทับการผูกเดิมหรือไม่?\n(UI เดิมในซีนจะไม่ถูกลบ)", "สร้างใหม่", "ยกเลิก"))
+            return;
+
+        Canvas canvas = RuntimeUI.CreateCanvas("MainMenuCanvas", 0);
+        Undo.RegisterCreatedObjectUndo(canvas.gameObject, "Create Main Menu UI");
+        EventSystemUndo();
+
+        RectTransform background = RuntimeUI.CreateFullScreenPanel(canvas.transform, "Background", new Color(0.05f, 0.07f, 0.12f, 1f));
+
+        // ชื่อเกม: ชิดบน
+        TextMeshProUGUI title = RuntimeUI.CreateText(background, gameTitle, 96, TextAlignmentOptions.Center, new Color(1f, 0.84f, 0.3f));
+        title.name = "Title";
+        RectTransform titleRect = title.rectTransform;
+        titleRect.anchorMin = new Vector2(0.5f, 1f);
+        titleRect.anchorMax = new Vector2(0.5f, 1f);
+        titleRect.pivot = new Vector2(0.5f, 1f);
+        titleRect.sizeDelta = new Vector2(1200f, 180f);
+        titleRect.anchoredPosition = new Vector2(0f, -140f);
+
+        // กลุ่มปุ่ม: กลางจอค่อนล่าง (มี Vertical Layout จัดเรียงให้ อยากวางอิสระก็ลบ Layout ทิ้งได้)
+        RectTransform buttons = RuntimeUI.CreateRect(background, "Buttons", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f));
+        buttons.pivot = new Vector2(0.5f, 1f);
+        buttons.sizeDelta = new Vector2(440f, 380f);
+        buttons.anchoredPosition = new Vector2(0f, -20f);
+        RuntimeUI.AddVerticalLayout(buttons, 18f, 0f);
+
+        Button cont = RuntimeUI.CreateButton(buttons, "Continue", null, 64f, 30f); cont.name = "ContinueButton";
+        Button newGame = RuntimeUI.CreateButton(buttons, "New Game", null, 64f, 30f); newGame.name = "NewGameButton";
+        Button settings = RuntimeUI.CreateButton(buttons, "Settings", null, 64f, 30f); settings.name = "SettingsButton";
+        Button quit = RuntimeUI.CreateButton(buttons, "Quit", null, 64f, 30f); quit.name = "QuitButton";
+
+        // หน้าต่าง Settings ตัวอย่าง (ว่าง ใส่ของเองได้) + ปุ่ม Close ที่ผูก CloseSettings ไว้แล้ว
+        RectTransform window = RuntimeUI.CreatePanel(background, "SettingsWindow", new Vector2(640f, 480f), new Color(0.09f, 0.11f, 0.16f, 0.97f));
+        TextMeshProUGUI windowTitle = RuntimeUI.CreateText(window, "Settings", 44, TextAlignmentOptions.Center);
+        RectTransform wt = windowTitle.rectTransform;
+        wt.anchorMin = new Vector2(0f, 1f); wt.anchorMax = new Vector2(1f, 1f); wt.pivot = new Vector2(0.5f, 1f);
+        wt.sizeDelta = new Vector2(0f, 80f); wt.anchoredPosition = new Vector2(0f, -10f);
+
+        Button close = RuntimeUI.CreateButton(window, "Close", null, 56f, 26f); close.name = "CloseButton";
+        RectTransform closeRect = (RectTransform)close.transform;
+        closeRect.anchorMin = new Vector2(0.5f, 0f); closeRect.anchorMax = new Vector2(0.5f, 0f); closeRect.pivot = new Vector2(0.5f, 0f);
+        closeRect.sizeDelta = new Vector2(220f, 56f); closeRect.anchoredPosition = new Vector2(0f, 24f);
+        UnityEditor.Events.UnityEventTools.AddPersistentListener(close.onClick, CloseSettings);
+        window.gameObject.SetActive(false);
+
+        Undo.RecordObject(this, "Assign Main Menu UI");
+        continueButton = cont;
+        newGameButton = newGame;
+        settingsButton = settings;
+        quitButton = quit;
+        settingsWindow = window.gameObject;
+        titleText = title;
+        EditorUtility.SetDirty(this);
+        EditorSceneManager.MarkSceneDirty(gameObject.scene);
+
+        Selection.activeGameObject = background.gameObject;
+        Debug.Log("MainMenu: created editable UI under 'MainMenuCanvas'. Move/restyle it freely, then save the scene.");
+    }
+
+    private static void EventSystemUndo()
+    {
+        var es = Object.FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>();
+        if (es != null) Undo.RegisterCreatedObjectUndo(es.gameObject, "Create EventSystem");
+    }
+#endif
 }

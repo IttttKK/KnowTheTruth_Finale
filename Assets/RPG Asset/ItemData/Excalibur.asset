@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: Excalibur
   m_EditorClassIdentifier: 
   itemName: Excalibur
-  icon: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
+  icon: {fileID: 1744151977, guid: 132358e9bf26b60458b731bf001e31db, type: 3}
   description: The legendary magic sword of King Arthur.
+  value: 10
   slot: 0
   bonusAttack: 99999
   bonusDefense: 0

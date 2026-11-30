@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: Elixir
   m_EditorClassIdentifier: 
   itemName: RedPotion
-  icon: {fileID: 10905, guid: 0000000000000000f000000000000000, type: 0}
+  icon: {fileID: 994223573, guid: 132358e9bf26b60458b731bf001e31db, type: 3}
   description: Restore HP 99999
-  healAmount: 99999
+  value: 10
+  healPercent: 25
