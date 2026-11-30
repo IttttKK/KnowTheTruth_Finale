@@ -4402,6 +4402,55 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 79805839b43de2a4e9b94a5e2affd262, type: 3}
+--- !u!1001 &7720394411560000001
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 4416093001770000001, guid: 6509d3d4270e4aaba1367e53ccead7c4, type: 3}
+      propertyPath: m_Name
+      value: Boss_Monster39
+      objectReference: {fileID: 0}
+    - target: {fileID: 4416093001770000002, guid: 6509d3d4270e4aaba1367e53ccead7c4, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 8
+      objectReference: {fileID: 0}
+    - target: {fileID: 4416093001770000002, guid: 6509d3d4270e4aaba1367e53ccead7c4, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4416093001770000002, guid: 6509d3d4270e4aaba1367e53ccead7c4, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 11
+      objectReference: {fileID: 0}
+    - target: {fileID: 4416093001770000002, guid: 6509d3d4270e4aaba1367e53ccead7c4, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4416093001770000002, guid: 6509d3d4270e4aaba1367e53ccead7c4, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4416093001770000002, guid: 6509d3d4270e4aaba1367e53ccead7c4, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4416093001770000002, guid: 6509d3d4270e4aaba1367e53ccead7c4, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4416093001770000002, guid: 6509d3d4270e4aaba1367e53ccead7c4, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 180
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 6509d3d4270e4aaba1367e53ccead7c4, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -4431,3 +4480,4 @@ SceneRoots:
   - {fileID: 1075490560}
   - {fileID: 1778477828}
   - {fileID: 602648284987304530}
+  - {fileID: 7720394411560000001}

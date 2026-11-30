@@ -29,6 +29,9 @@ public class AttackHitbox : MonoBehaviour
 
     public bool IsActive => active;
 
+    // true = ไม่รับคำสั่ง HitStart ชั่วคราว (เช่น บอสกำลังใช้ท่า Slam ที่คิดดาเมจเอง จะได้ไม่โดนซ้อน 2 ต่อ)
+    public bool Suppressed { get; set; }
+
     private void Awake()
     {
         owner = GetComponentInParent<Character>();
@@ -42,6 +45,8 @@ public class AttackHitbox : MonoBehaviour
     // Animation Event: HitStart
     public void Begin()
     {
+        if (Suppressed) return;
+
         hitTargets.Clear();
         hitCount = 0;
         checkedOnce = false;

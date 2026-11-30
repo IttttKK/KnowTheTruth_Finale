@@ -27,6 +27,7 @@ public class BossEnemy : Enemy
     private int attackCount;
     private bool isSlam;
     private bool enraged;
+    private AttackHitbox[] bossHitboxes;
 
     protected override void BeginAttackPlan()
     {
@@ -39,6 +40,13 @@ public class BossEnemy : Enemy
 
     public override void PerformAttack()
     {
+        // ท่า Slam คิดดาเมจเป็นวงรอบตัวเอง → ปิด AttackHitbox ชั่วคราว กันโดนซ้อน (ท่าปกติเปิดตามเดิม)
+        if (bossHitboxes == null) bossHitboxes = GetComponentsInChildren<AttackHitbox>(true);
+        foreach (AttackHitbox hitbox in bossHitboxes)
+        {
+            if (hitbox != null) hitbox.Suppressed = isSlam;
+        }
+
         if (!isSlam)
         {
             base.PerformAttack();
