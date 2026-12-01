@@ -199,6 +199,16 @@ public class InventoryUI : MonoBehaviour
             if (equipment != null)
             {
                 extra = $"\n\n<color=#FFD54A>{equipment.slot}   +{equipment.bonusAttack} ATK   +{equipment.bonusDefense} DEF</color>";
+                if (equipment.slot == EquipSlot.Weapon)
+                {
+                    // ประเภทอาวุธ + สกิล Q / R ที่จะได้
+                    extra += $"\n<color=#9CF>{equipment.weaponType}</color>";
+                    SkillSO[] skills = DefaultSkills.For(equipment);
+                    for (int si = 0; si < skills.Length && si < Player.SkillSlotCount; si++)
+                    {
+                        if (skills[si] != null) extra += $"\n<color=#BBB>[{Player.SkillKeyLabel(si)}] {skills[si].skillName} ({skills[si].manaCost} MP)</color>";
+                    }
+                }
             }
             else if (potion != null)
             {

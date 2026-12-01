@@ -21,6 +21,8 @@ MonoBehaviour:
   - {fileID: 11400000, guid: c96666432ef0627419a2bd871db213c2, type: 2}
   - {fileID: 11400000, guid: b1ec78965b20557459d6dbf0c99bad3d, type: 2}
   - {fileID: 11400000, guid: 372b1b940f19ecd4db2819038e82ec61, type: 2}
+  - {fileID: 11400000, guid: f4539cca3c5042228f4307add073f364, type: 2}
+  - {fileID: 11400000, guid: 11bb816853324ae9a77b4bdeff523407, type: 2}
   quests:
   - {fileID: 11400000, guid: 7356a8f7d61bf294bb38c4fe02fb81d7, type: 2}
   - {fileID: 11400000, guid: 3474175f1b5f60c49ab9c67020d0d73c, type: 2}

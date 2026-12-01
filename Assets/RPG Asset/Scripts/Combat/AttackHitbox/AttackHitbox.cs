@@ -102,7 +102,11 @@ public class AttackHitbox : MonoBehaviour
                 targetCharacter.ApplyKnockback(push, knockbackForce);
             }
 
-            if (hitCount == 1 && owner is Player) AudioManager.Play(Sfx.Hit);
+            if (owner is Player ownerPlayer)
+            {
+                if (hitCount == 1) AudioManager.Play(Sfx.Hit);
+                ownerPlayer.NotifyMeleeHit(1); // ดาบเวท: ฟันโดนได้ Mana คืน
+            }
         }
     }
 

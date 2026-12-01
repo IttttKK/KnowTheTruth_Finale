@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -64,6 +65,21 @@ public class Player : Character, IAttackAnimationListener
     [SerializeField] private bool exhaustUntilFull = true;
     private bool exhausted;
 
+    [Header("Mana — ใช้กับสกิล (ดาบเวทฟันโดนแล้วได้คืน)")]
+    [SerializeField] private float maxMana = 100f;
+    [Tooltip("ฟื้น Mana ต่อวินาที")]
+    [SerializeField] private float manaRegenPerSecond = 6f;
+    private float mana;
+    private float lastManaDeniedTime = -10f;
+
+    [Header("Skills — สกิลมาจากอาวุธที่ถืออยู่ (ช่อง 1 = Q, ช่อง 2 = R)")]
+    [SerializeField] private KeyCode skillKey1 = KeyCode.Q;
+    [SerializeField] private KeyCode skillKey2 = KeyCode.R;
+    private readonly Dictionary<SkillSO, float> skillReadyTime = new Dictionary<SkillSO, float>();
+    private Coroutine skillRoutine;
+    private bool skillLocked;
+    private float skillLockUntil;
+
     [Header("Level Up Bonus (ต่อ 1 เลเวล) — ได้เมื่อ GameManager แจ้งว่าเลเวลอัป")]
     [SerializeField] private int hpPerLevel = 10;
     [SerializeField] private int attackPerLevel = 2;
@@ -106,6 +122,13 @@ public class Player : Character, IAttackAnimationListener
     public float MaxStamina => maxStamina;
     public float LastStaminaDeniedTime => lastStaminaDeniedTime; // ให้ HUD กะพริบแดงตอนกลิ้งไม่ได้
     public bool IsDodging => isDodging;
+    public float Mana => mana;
+    public float MaxMana => maxMana;
+    public float LastManaDeniedTime => lastManaDeniedTime;
+    public const int SkillSlotCount = 2;
+    public Vector3 AimDirection => GetAimDirection();
+    // จุดปล่อยกระสุน: ระดับอก ยื่นไปข้างหน้าเล็กน้อย
+    public Vector3 ProjectileOrigin => transform.position + Vector3.up * 1.1f + FlatForward() * 0.6f;
     public bool IsStunned => isStunned;
     public bool IsAttacking => attackInProgress;
     public bool IsInvincible => Time.time < invincibleUntil;
@@ -151,6 +174,9 @@ public class Player : Character, IAttackAnimationListener
         exhausted = false;
         if (FindFirstObjectByType<StaminaHud>() == null) gameObject.AddComponent<StaminaHud>(); // แถบ stamina บนจอ
         if (GetComponent<InteractPromptUI>() == null) gameObject.AddComponent<InteractPromptUI>(); // ป้าย "[E] ..." เหนือของที่กดได้
+        mana = maxMana;
+        if (FindFirstObjectByType<ManaHud>() == null) gameObject.AddComponent<ManaHud>();       // แถบ Mana
+        if (FindFirstObjectByType<SkillBarUI>() == null) gameObject.AddComponent<SkillBarUI>(); // ช่องสกิล Q / R
 
         hitboxes = GetComponentsInChildren<AttackHitbox>(true);
         if (useAnimationHitbox && hitboxes.Length == 0)
@@ -187,6 +213,7 @@ public class Player : Character, IAttackAnimationListener
         }
 
         RegenStamina();
+        RegenMana();
 
         // กันค้าง: ถ้า Animation Event AttackEnd ไม่มา ปลดล็อกการตีเอง
         if (attackInProgress && Time.time >= attackFailsafeTime) EndAttack();
@@ -206,6 +233,13 @@ public class Player : Character, IAttackAnimationListener
         if (isDodging)
         {
             UpdateDodge();
+            return;
+        }
+
+        // ระหว่างร่าย/พุ่งสกิล: ล็อกการควบคุม
+        if (skillLocked || Time.time < skillLockUntil)
+        {
+            animator.SetFloat("MoveSpeed", 0f);
             return;
         }
 
@@ -236,7 +270,15 @@ public class Player : Character, IAttackAnimationListener
         {
             Interaction();
         }
-        if (Input.GetMouseButton(0)) // กดค้างได้ ตีซ้ำตาม cooldown
+        if (Input.GetKeyDown(skillKey1))
+        {
+            TryUseSkill(0);
+        }
+        else if (Input.GetKeyDown(skillKey2))
+        {
+            TryUseSkill(1);
+        }
+        else if (Input.GetMouseButton(0)) // กดค้างได้ ตีซ้ำตาม cooldown
         {
             TryAttack();
         }
@@ -332,14 +374,32 @@ public class Player : Character, IAttackAnimationListener
     private void TryAttack()
     {
         if (attackInProgress || Time.time < nextAttackTime) return;
-        nextAttackTime = Time.time + attackCooldown;
+
+        EquipmentSO weapon = equippedWeapon;
+        bool ranged = weapon != null && weapon.weaponType == WeaponType.Bow;
+
+        // ธนูที่ตั้ง Mana Per Shot: Mana ไม่พอ = ยิงไม่ได้ (รอสั้นๆ กันข้อความเด้งรัว)
+        if (ranged && weapon.manaPerShot > 0 && !TrySpendMana(weapon.manaPerShot))
+        {
+            nextAttackTime = Time.time + 0.3f;
+            return;
+        }
+
+        nextAttackTime = Time.time + (weapon != null && weapon.attackCooldown > 0f ? weapon.attackCooldown : attackCooldown);
 
         // หันไปทางเมาส์ทันทีแล้วล็อกทิศไว้ช่วงสั้นๆ ให้ภาพตรงกับทิศที่ตีจริง
         Vector3 aim = GetAimDirection();
         transform.rotation = Quaternion.LookRotation(aim);
         facingLockUntil = Time.time + aimLockDuration;
 
-        animator.SetTrigger("Attack");
+        PlayActionTrigger(weapon != null ? weapon.attackTrigger : "Attack");
+
+        if (ranged)
+        {
+            FireWeapon(weapon, aim);
+            return;
+        }
+
         AudioManager.Play(Sfx.Swing);
 
         if (useAnimationHitbox && hitboxes != null && hitboxes.Length > 0)
@@ -380,8 +440,127 @@ public class Player : Character, IAttackAnimationListener
             }
         }
 
-        if (hitCount > 0) AudioManager.Play(Sfx.Hit);
+        if (hitCount > 0)
+        {
+            AudioManager.Play(Sfx.Hit);
+            NotifyMeleeHit(hitCount);
+        }
     }
+
+    // ฟันโดนศัตรู (เรียกจากการตีแบบวงพัด และจาก AttackHitbox): ดาบเวทได้ Mana คืนตามจำนวนตัวที่โดน
+    public void NotifyMeleeHit(int targets = 1)
+    {
+        if (equippedWeapon == null || equippedWeapon.manaOnHit <= 0f || targets <= 0) return;
+        RestoreMana(equippedWeapon.manaOnHit * targets);
+    }
+
+    // ธนู: ยิงลูกธนู (ดาเมจ = ATK × Damage Multiplier ของอาวุธ)
+    private void FireWeapon(EquipmentSO weapon, Vector3 aim)
+    {
+        int damage = Mathf.Max(1, Mathf.RoundToInt(AttackPoints * weapon.damageMultiplier));
+        PlayerProjectile.Shape shape = PlayerProjectile.Shape.Arrow;
+        PlayerProjectile.Spawn(this, weapon.projectilePrefab, ProjectileOrigin, aim, damage,
+            weapon.projectileSpeed, weapon.projectileRange, weapon.projectileColor, shape, false, 0f, knockbackForce * 0.5f);
+        AudioManager.Play(Sfx.Shoot);
+    }
+
+    // เล่น Trigger ที่ตั้งไว้ ถ้า Animator ไม่มี parameter ชื่อนั้น ใช้ "Attack" แทน (เว้นว่าง = ไม่เล่น)
+    private void PlayActionTrigger(string trigger)
+    {
+        if (string.IsNullOrEmpty(trigger)) return;
+        animator.SetTrigger(HasAnimatorParameter(trigger) ? trigger : "Attack");
+    }
+
+    // ---------- Mana ----------
+
+    private void RegenMana()
+    {
+        if (mana < maxMana) mana = Mathf.Min(maxMana, mana + manaRegenPerSecond * Time.deltaTime);
+    }
+
+    public bool TrySpendMana(int amount)
+    {
+        if (amount <= 0) return true;
+        if (mana < amount)
+        {
+            if (Time.time - lastManaDeniedTime > 0.8f)
+            {
+                FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "No mana", new Color(0.5f, 0.7f, 1f), 4f, 0.8f);
+            }
+            lastManaDeniedTime = Time.time;
+            return false;
+        }
+        mana -= amount;
+        return true;
+    }
+
+    public void RestoreMana(float amount)
+    {
+        mana = Mathf.Clamp(mana + amount, 0f, maxMana);
+    }
+
+    // ---------- Skills ----------
+
+    public static string SkillKeyLabel(int slot)
+    {
+        return slot == 0 ? "Q" : slot == 1 ? "R" : (slot + 1).ToString();
+    }
+
+    // สกิลในช่องนี้ของอาวุธที่ถืออยู่ (อาวุธไม่ได้ใส่สกิล = สกิลพื้นฐานตามประเภทอาวุธ)
+    public SkillSO GetSkill(int slot)
+    {
+        SkillSO[] skills = DefaultSkills.For(equippedWeapon);
+        return skills != null && slot >= 0 && slot < skills.Length ? skills[slot] : null;
+    }
+
+    public float GetSkillCooldownRemaining(int slot)
+    {
+        SkillSO skill = GetSkill(slot);
+        if (skill == null || !skillReadyTime.TryGetValue(skill, out float ready)) return 0f;
+        return Mathf.Max(0f, ready - Time.time);
+    }
+
+    private void TryUseSkill(int slot)
+    {
+        SkillSO skill = GetSkill(slot);
+        if (skill == null) return;
+
+        if (GetSkillCooldownRemaining(slot) > 0f) return;
+        if (!TrySpendMana(skill.manaCost)) return;
+
+        skillReadyTime[skill] = Time.time + skill.cooldown;
+        EndAttack(); // สกิลตัดท่าตีปกติได้
+
+        Vector3 aim = GetAimDirection();
+        transform.rotation = Quaternion.LookRotation(aim);
+        facingLockUntil = Time.time + Mathf.Max(aimLockDuration, skill.castLockDuration);
+        skillLockUntil = Time.time + skill.castLockDuration;
+        PlayActionTrigger(skill.animationTrigger);
+
+        if (skillRoutine != null) StopCoroutine(skillRoutine);
+        skillRoutine = StartCoroutine(RunSkill(skill, aim));
+    }
+
+    private IEnumerator RunSkill(SkillSO skill, Vector3 aim)
+    {
+        yield return skill.Execute(this, aim);
+        skillRoutine = null;
+    }
+
+    // ยกเลิกสกิลที่กำลังทำงาน (ตาย, เกิดใหม่, โดนสตั้น, วาร์ป)
+    private void CancelSkill()
+    {
+        if (skillRoutine != null) StopCoroutine(skillRoutine);
+        skillRoutine = null;
+        skillLocked = false;
+        skillLockUntil = 0f;
+    }
+
+    // ให้สกิลเรียกใช้ (เช่น Dash Strike)
+    public void BeginSkillLock() { skillLocked = true; }
+    public void EndSkillLock() { skillLocked = false; }
+    public void MoveBy(Vector3 delta) { if (controller != null && controller.enabled) controller.Move(delta); }
+    public void SetInvincibleFor(float seconds) { invincibleUntil = Mathf.Max(invincibleUntil, Time.time + seconds); }
 
     // รับสัญญาณจาก AttackAnimationEvents (Animation Event: AttackStart / AttackEnd)
     public void OnAttackStart()
@@ -490,6 +669,7 @@ public class Player : Character, IAttackAnimationListener
         isStunned = true;
         isDodging = false;
         EndAttack();
+        CancelSkill();
         animator.ResetTrigger("Hit"); // ไม่ให้ท่าโดนตีค้างคิวไว้เล่นหลังหายมึน
         if (HasAnimatorParameter(stunnedParameter)) animator.SetBool(stunnedParameter, true);
         else Debug.LogWarning($"Player: Animator has no Bool parameter '{stunnedParameter}' for the stun animation.");
@@ -708,6 +888,7 @@ public class Player : Character, IAttackAnimationListener
     {
         Debug.Log($"{IdentityName} has died.");
         EndAttack();
+        CancelSkill();
         this.enabled = false;
         GameManager.Instance?.OnPlayerDeath();
     }
@@ -722,6 +903,7 @@ public class Player : Character, IAttackAnimationListener
     public void TeleportTo(Vector3 pos)
     {
         EndAttack();
+        CancelSkill();
         EndStun();
         isDodging = false;
         velocity = Vector3.zero;
@@ -750,6 +932,8 @@ public class Player : Character, IAttackAnimationListener
         facingLockUntil = 0f;
         EndAttack();
         EndStun();
+        CancelSkill();
+        mana = maxMana;
 
         animator.SetBool("isDead", false);
         controller.enabled = true;

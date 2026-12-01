@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23a4fa75a20dc494585a9d2972c0ac31, type: 3}
+  m_Name: ApprenticeStaff
+  m_EditorClassIdentifier: 
+  itemName: Arcane Blade
+  icon: {fileID: 0}
+  description: A magic sword. Slash enemies to restore MP, then cast spells with Q / R.
+  value: 60
+  slot: 0
+  bonusAttack: 8
+  bonusDefense: 0
+  modelPrefab: {fileID: 4489677676252728369, guid: 39ec6af3eb8c70848b3da75dbf39628f, type: 3}
+  weaponType: 2
+  attackCooldown: 0
+  attackTrigger: Attack
+  manaOnHit: 4
+  damageMultiplier: 1.2
+  projectileSpeed: 14
+  projectileRange: 12
+  manaPerShot: 0
+  projectilePrefab: {fileID: 0}
+  projectileColor: {r: 0.45, g: 0.7, b: 1, a: 1}
+  skills: []
