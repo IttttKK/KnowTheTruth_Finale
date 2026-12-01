@@ -11,7 +11,6 @@ ShaderImporter:
   - _Texture6: {fileID: 2800000, guid: 47efbf030a9bb7f428ba51b46a2fdd03, type: 3}
   - _Texture1: {fileID: 2800000, guid: 9a688ecd3c6cbee4cb2a528bf72399d4, type: 3}
   - _Texture0: {fileID: 2800000, guid: b76fe68d69ca53f43a4e6f66d135dd90, type: 3}
-  - _Texture8: {fileID: 2800000, guid: 035d7aa8896fd004988e129310ea695a, type: 3}
   - _COATOFARMSMASK: {fileID: 2800000, guid: d294e9544b9eca64188ea9d2482ea8a1, type: 3}
   nonModifiableTextures: []
   userData: 

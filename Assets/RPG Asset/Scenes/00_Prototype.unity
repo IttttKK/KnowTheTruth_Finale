@@ -1164,6 +1164,13 @@ MonoBehaviour:
   knockbackResistance: 1
   knockbackDecay: 25
   stunDuration: 0.25
+  armorStartProgress: 0.5
+  staggerImmunity: 0.8
+  speedParameter: 
+  useAnimationHitbox: 0
+  maxAttackAnimationTime: 1.5
+  debugAI: 0
+  debugStateName: 
   healthBarWidth: 1.2
   healthBarHeight: 2.2
   lostSightBehavior: 0
@@ -1390,11 +1397,13 @@ MonoBehaviour:
   positionX: 0
   positionZ: 0
   shopName: Alchemist
+  promptText: 
   stock:
   - item: {fileID: 11400000, guid: b1ec78965b20557459d6dbf0c99bad3d, type: 2}
     priceOverride: 10
   - item: {fileID: 11400000, guid: 57575405c1f3ab24aa44d46ccce297dd, type: 2}
     priceOverride: 10
+  sellRatio: 0.5
 --- !u!65 &1075490557
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -3116,6 +3125,13 @@ MonoBehaviour:
   knockbackResistance: 1
   knockbackDecay: 25
   stunDuration: 0.25
+  armorStartProgress: 0.5
+  staggerImmunity: 0.8
+  speedParameter: 
+  useAnimationHitbox: 0
+  maxAttackAnimationTime: 1.5
+  debugAI: 0
+  debugStateName: 
   healthBarWidth: 1.2
   healthBarHeight: 2.2
   lostSightBehavior: 0
@@ -3332,6 +3348,13 @@ MonoBehaviour:
   knockbackResistance: 0
   knockbackDecay: 25
   stunDuration: 0.1
+  armorStartProgress: 0.5
+  staggerImmunity: 0.8
+  speedParameter: 
+  useAnimationHitbox: 0
+  maxAttackAnimationTime: 1.5
+  debugAI: 0
+  debugStateName: 
   healthBarWidth: 1.2
   healthBarHeight: 2.2
   lostSightBehavior: 0
