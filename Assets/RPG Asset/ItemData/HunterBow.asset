@@ -22,15 +22,20 @@ MonoBehaviour:
   modelPrefab: {fileID: 6957463956863640431, guid: 7076aac120d89da4996ba4b35f82f8f4, type: 3}
   holdInLeftHand: 1
   modelPositionOffset: {x: 0, y: 0, z: 0}
-  modelRotationOffset: {x: 0, y: 0, z: 0}
+  modelRotationOffset: {x: 0, y: 160, z: 0}
   weaponType: 1
   attackCooldown: 0.8
   attackTrigger: Shoot
+  dualWield: 0
+  dualWieldAttackSpeedBonus: 0.3
+  dualWieldLifeStealPercent: 1
+  offHandRotationOffset: {x: 0, y: 0, z: 0}
+  manaOnHit: 0
   damageMultiplier: 1
   projectileSpeed: 22
   projectileRange: 16
-  fireDelay: 0.4
   manaPerShot: 0
+  fireDelay: 0.4
   projectilePrefab: {fileID: 0}
   projectileColor: {r: 0.85, g: 0.7, b: 0.45, a: 1}
   skills: []
