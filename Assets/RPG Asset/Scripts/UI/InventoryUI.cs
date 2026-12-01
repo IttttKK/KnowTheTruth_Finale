@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // หน้าต่างกระเป๋า: กด I เปิด/ปิด (Esc ปิด) เลือกไอเทมทางซ้าย แล้วกด Use/Equip ทางขวา
+// ปุ่ม Drop = ทิ้ง 1 ชิ้น, Drop All = ทิ้งทั้งกอง (กดซ้ำเพื่อยืนยัน) ของที่ทิ้งตกพื้นเก็บคืนได้
 // GameManager สร้างให้เองอัตโนมัติ ไม่ต้องวางในซีน
 // หน้าตา/ขนาดช่อง/ไอคอนไอเทม จัดการผ่าน UISkin (ไอคอนมาจากช่อง Icon ของ ItemSO)
 public class InventoryUI : MonoBehaviour
@@ -15,6 +16,9 @@ public class InventoryUI : MonoBehaviour
     private TMP_Text detailText;
     private TMP_Text statsText;
     private Button actionButton;
+    private Button dropButton;
+    private Button dropAllButton;
+    private bool confirmDropAll;
 
     private Player player;
     private ItemSO selected;
@@ -50,6 +54,12 @@ public class InventoryUI : MonoBehaviour
         detailText = RuntimeUI.CreateText(detail, "", 24);
         RuntimeUI.AddLayoutElement(detailText.gameObject, -1f, 1f);
         actionButton = RuntimeUI.CreateButton(detail, "Use", OnActionClicked, 56f);
+
+        RectTransform dropRow = RuntimeUI.CreateRect(detail, "DropRow", Vector2.zero, Vector2.one);
+        RuntimeUI.AddHorizontalLayout(dropRow, 10f, 0f);
+        RuntimeUI.AddLayoutElement(dropRow.gameObject, 48f);
+        dropButton = RuntimeUI.CreateButton(dropRow, "Drop", OnDropClicked, 48f, 22f);
+        dropAllButton = RuntimeUI.CreateButton(dropRow, "Drop All", OnDropAllClicked, 48f, 22f);
 
         RectTransform statsArea = RuntimeUI.CreateRect(panel, "Stats", new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.18f));
         statsText = RuntimeUI.CreateFilledText(statsArea, "", 24, TextAlignmentOptions.Left);
@@ -106,6 +116,37 @@ public class InventoryUI : MonoBehaviour
         Refresh(); // รีเฟรชซ้ำหลังใช้ เพราะผลของไอเทม (เช่น HP) เกิดหลังกระเป๋าเปลี่ยน
     }
 
+    private void OnDropClicked()
+    {
+        if (player == null || selected == null) return;
+        confirmDropAll = false;
+        player.Inventory.Drop(selected, 1);
+        Refresh();
+    }
+
+    private void OnDropAllClicked()
+    {
+        if (player == null || selected == null) return;
+
+        if (!confirmDropAll)
+        {
+            confirmDropAll = true;
+            RuntimeUI.SetButtonLabel(dropAllButton, "Sure?");
+            return;
+        }
+
+        confirmDropAll = false;
+        player.Inventory.Drop(selected, player.Inventory.Count(selected));
+        Refresh();
+    }
+
+    private void Select(ItemSO item)
+    {
+        if (selected != item) confirmDropAll = false;
+        selected = item;
+        Refresh();
+    }
+
     private void Refresh()
     {
         if (player == null) return;
@@ -124,7 +165,7 @@ public class InventoryUI : MonoBehaviour
                 string label = slot.count > 1 ? $"{slot.item.itemName} x{slot.count}" : slot.item.itemName;
 
                 RuntimeUI.CreateItemButton(gridArea, label, captured.icon,
-                    () => { selected = captured; Refresh(); },
+                    () => Select(captured),
                     UISkin.InventoryCellSize.y, 20f, true, captured == selected);
             }
             else
@@ -142,6 +183,10 @@ public class InventoryUI : MonoBehaviour
             detailText.text = "<color=#9AA>Select an item</color>";
             actionButton.interactable = false;
             RuntimeUI.SetButtonLabel(actionButton, "Use");
+            dropButton.interactable = false;
+            dropAllButton.interactable = false;
+            RuntimeUI.SetButtonLabel(dropAllButton, "Drop All");
+            confirmDropAll = false;
         }
         else
         {
@@ -160,9 +205,15 @@ public class InventoryUI : MonoBehaviour
                 extra = $"\n\n<color=#7CFC7C>Restores {potion.healPercent}% HP ({potion.GetHealAmount(player)})</color>";
             }
 
-            detailText.text = $"<size=34><b>{selected.itemName}</b></size>\n\n{selected.description}{extra}";
+            detailText.text = $"<size=34><b>{selected.itemName}</b></size>\n\n{selected.description}{extra}\n\n<color=#9AA>Value: {selected.value} G</color>";
             RuntimeUI.SetButtonLabel(actionButton, equipment != null ? "Equip" : "Use");
             actionButton.interactable = selected.CanUse(player);
+
+            int owned = inventory.Count(selected);
+            dropButton.interactable = true;
+            dropAllButton.interactable = owned > 1;
+            if (owned <= 1) confirmDropAll = false;
+            RuntimeUI.SetButtonLabel(dropAllButton, confirmDropAll ? "Sure?" : "Drop All");
         }
 
         // สเตตัสผู้เล่น

@@ -32,6 +32,8 @@ public class StaminaHud : MonoBehaviour
     private GameObject barRoot;
     private RectTransform fillRect;
     private Image autoFill;
+    private Color customColor;
+    private bool customColorSaved;
     private CanvasGroup group;
     private float fullSinceTime = -10f;
 
@@ -120,6 +122,9 @@ public class StaminaHud : MonoBehaviour
         if (fillImage != null)
         {
             fillImage.fillAmount = ratio;
+            // แถบที่ทำเอง: หมดแรง = มืดลง (ใช้สีเดิมที่ตั้งไว้ใน Editor เป็นฐาน)
+            if (!customColorSaved) { customColor = fillImage.color; customColorSaved = true; }
+            fillImage.color = player.IsExhausted ? customColor * new Color(0.55f, 0.55f, 0.55f, 1f) : customColor;
             return;
         }
         if (fillRect == null) return;
@@ -127,6 +132,8 @@ public class StaminaHud : MonoBehaviour
         // แถบที่สร้างเอง: ลดขนาดตามสัดส่วน และเปลี่ยนสีเขียว → ส้ม ตามที่เหลือ
         fillRect.anchorMax = new Vector2(ratio, 1f);
         bool denied = Time.time - player.LastStaminaDeniedTime < 0.3f;
-        autoFill.color = denied ? new Color(1f, 0.2f, 0.2f) : Color.Lerp(new Color(1f, 0.6f, 0.15f), new Color(0.3f, 0.9f, 0.4f), ratio);
+        if (denied) autoFill.color = new Color(1f, 0.2f, 0.2f);
+        else if (player.IsExhausted) autoFill.color = new Color(0.55f, 0.55f, 0.6f); // หมดแรง: แถบสีเทาจนกว่าจะเต็ม
+        else autoFill.color = Color.Lerp(new Color(1f, 0.6f, 0.15f), new Color(0.3f, 0.9f, 0.4f), ratio);
     }
 }

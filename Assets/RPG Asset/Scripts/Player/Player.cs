@@ -9,6 +9,14 @@ public class Player : Character, IAttackAnimationListener
     [SerializeField] private float gravity = -19.62f;
     [SerializeField] private float jumpHeight = 1.5f;
 
+    [Header("Double Jump")]
+    [Tooltip("กระโดดกลางอากาศได้กี่ครั้ง (1 = Double Jump, 0 = ปิด)")]
+    [SerializeField, Min(0)] private int maxAirJumps = 1;
+    [SerializeField] private float airJumpHeight = 1.3f;
+    [Tooltip("ชื่อ Trigger ใน Animator ของท่ากระโดดกลางอากาศ (ไม่มี = ใช้ท่า Jump ปกติ)")]
+    [SerializeField] private string airJumpTrigger = "DoubleJump";
+    private int airJumpsUsed;
+
     [Header("Interaction")]
     [SerializeField] private float interactRange = 2f;
     [SerializeField] private LayerMask interactableLayer;
@@ -38,6 +46,11 @@ public class Player : Character, IAttackAnimationListener
     [SerializeField, Range(0f, 1f)] private float invincibleRatio = 0.8f;
     [Tooltip("ชื่อ Trigger ใน Animator (ไม่มีก็ได้ จะข้ามไปเอง)")]
     [SerializeField] private string dodgeTrigger = "Roll";
+    [Tooltip("ความเร็วท่ากลิ้ง: 0 = คำนวณเองให้ท่าจบพร้อมการกลิ้ง (หาคลิปที่ชื่อมีคำว่า Roll), ใส่ตัวเลข = กำหนดเอง (1 = ปกติ)")]
+    [SerializeField, Min(0f)] private float rollAnimSpeed = 0f;
+    [Tooltip("ชื่อ Float ใน Animator ที่ใช้เป็นตัวคูณความเร็วของ state กลิ้ง")]
+    [SerializeField] private string rollSpeedParameter = "RollSpeed";
+    private float resolvedRollSpeed = 1f;
 
     [Header("Stamina — ใช้กับการกลิ้ง")]
     [SerializeField] private float maxStamina = 100f;
@@ -47,6 +60,9 @@ public class Player : Character, IAttackAnimationListener
     [SerializeField] private float staminaRegenPerSecond = 30f;
     [Tooltip("หลังใช้ stamina แล้วรอกี่วินาทีก่อนเริ่มฟื้น")]
     [SerializeField] private float staminaRegenDelay = 0.8f;
+    [Tooltip("เปิด = ใช้ stamina จนกลิ้งต่อไม่ได้แล้ว (เหลือไม่พอค่ากลิ้ง) จะ \"หมดแรง\" ต้องรอให้ฟื้นจนเต็มก่อนถึงกลิ้งได้อีก")]
+    [SerializeField] private bool exhaustUntilFull = true;
+    private bool exhausted;
 
     [Header("Level Up Bonus (ต่อ 1 เลเวล) — ได้เมื่อ GameManager แจ้งว่าเลเวลอัป")]
     [SerializeField] private int hpPerLevel = 10;
@@ -69,6 +85,12 @@ public class Player : Character, IAttackAnimationListener
 
     // dodge state
     private bool isDodging;
+
+    [Header("Stun — โดนท่าที่ทำให้มึน (เช่น Slam ของบอส)")]
+    [Tooltip("ชื่อ Bool ใน Animator ที่คุมท่ามึน (Any State → Dizzy เมื่อ true)")]
+    [SerializeField] private string stunnedParameter = "Stunned";
+    private float stunEndTime;
+    private bool isStunned;
     private float dodgeEndTime;
     private float nextDodgeTime;
     private float invincibleUntil;
@@ -80,9 +102,11 @@ public class Player : Character, IAttackAnimationListener
     private float lastStaminaDeniedTime = -10f;
 
     public float Stamina => stamina;
+    public bool IsExhausted => exhausted;
     public float MaxStamina => maxStamina;
     public float LastStaminaDeniedTime => lastStaminaDeniedTime; // ให้ HUD กะพริบแดงตอนกลิ้งไม่ได้
     public bool IsDodging => isDodging;
+    public bool IsStunned => isStunned;
     public bool IsAttacking => attackInProgress;
     public bool IsInvincible => Time.time < invincibleUntil;
 
@@ -121,8 +145,10 @@ public class Player : Character, IAttackAnimationListener
         controller = GetComponent<CharacterController>();
         animator = GetComponent<Animator>();
         hasDodgeTrigger = HasAnimatorParameter(dodgeTrigger);
+        resolvedRollSpeed = ResolveRollSpeed();
 
         stamina = maxStamina;
+        exhausted = false;
         if (FindFirstObjectByType<StaminaHud>() == null) gameObject.AddComponent<StaminaHud>(); // แถบ stamina บนจอ
         if (GetComponent<InteractPromptUI>() == null) gameObject.AddComponent<InteractPromptUI>(); // ป้าย "[E] ..." เหนือของที่กดได้
 
@@ -154,6 +180,7 @@ public class Player : Character, IAttackAnimationListener
         isGrounded = controller.isGrounded;
         if (isGrounded && velocity.y < 0)
         {
+            airJumpsUsed = 0; // แตะพื้น: คืนสิทธิ์กระโดดกลางอากาศ
             currentVelocity = velocity;
             currentVelocity.y = -2f;
             velocity = currentVelocity;
@@ -163,6 +190,17 @@ public class Player : Character, IAttackAnimationListener
 
         // กันค้าง: ถ้า Animation Event AttackEnd ไม่มา ปลดล็อกการตีเอง
         if (attackInProgress && Time.time >= attackFailsafeTime) EndAttack();
+
+        // ติดสตั้น: ขยับไม่ได้ ตี/กลิ้ง/กระโดด/โต้ตอบไม่ได้ จนกว่าจะหมดเวลา
+        if (isStunned)
+        {
+            if (Time.time >= stunEndTime) EndStun();
+            else
+            {
+                animator.SetFloat("MoveSpeed", 0f);
+                return;
+            }
+        }
 
         // ระหว่างกลิ้ง: ล็อกการควบคุมทั้งหมด (เดิน/ตี/กระโดด/โต้ตอบ) จนกว่าจะกลิ้งเสร็จ
         if (isDodging)
@@ -189,9 +227,9 @@ public class Player : Character, IAttackAnimationListener
             {
                 Jump();
             }
-            else
+            else if (airJumpsUsed < maxAirJumps)
             {
-                Debug.Log("Cannot jump: CharacterController is not grounded.");
+                AirJump();
             }
         }
         if (Input.GetKeyDown(KeyCode.E))
@@ -242,6 +280,21 @@ public class Player : Character, IAttackAnimationListener
         currentVelocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
         velocity = currentVelocity;
         animator.SetTrigger("Jump");
+    }
+
+    // กระโดดครั้งที่ 2 กลางอากาศ: ตั้งความเร็วขึ้นใหม่ (ไม่สนว่ากำลังตกเร็วแค่ไหน) แล้วเล่นท่าตีลังกา
+    public void AirJump()
+    {
+        airJumpsUsed++;
+
+        Vector3 currentVelocity = velocity;
+        currentVelocity.y = Mathf.Sqrt(airJumpHeight * -2f * gravity);
+        velocity = currentVelocity;
+
+        animator.ResetTrigger("Jump");
+        if (HasAnimatorParameter(airJumpTrigger)) animator.SetTrigger(airJumpTrigger);
+        else animator.SetTrigger("Jump");
+        AudioManager.Play(Sfx.Dodge);
     }
 
     // ---------- Aiming ----------
@@ -360,6 +413,7 @@ public class Player : Character, IAttackAnimationListener
     {
         if (isDodging || stamina >= maxStamina || Time.time < nextStaminaRegenTime) return;
         stamina = Mathf.Min(maxStamina, stamina + staminaRegenPerSecond * Time.deltaTime);
+        if (exhausted && stamina >= maxStamina) exhausted = false;
     }
 
     private void DenyDodge()
@@ -367,7 +421,7 @@ public class Player : Character, IAttackAnimationListener
         // ข้อความเตือนไม่ให้รัวทุกเฟรมถ้ากดค้าง
         if (Time.time - lastStaminaDeniedTime > 0.8f)
         {
-            FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "No stamina", new Color(1f, 0.7f, 0.3f), 4f, 0.8f);
+            FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, exhausted ? "Exhausted" : "No stamina", new Color(1f, 0.7f, 0.3f), 4f, 0.8f);
         }
         lastStaminaDeniedTime = Time.time;
     }
@@ -380,13 +434,16 @@ public class Player : Character, IAttackAnimationListener
 
         // stamina ไม่พอ: กลิ้งไม่ได้ (เช็คหลังเงื่อนไข cooldown/พื้น เพื่อไม่หัก stamina โดยเปล่าประโยชน์)
         float cost = Mathf.Min(dodgeStaminaCost, maxStamina);
-        if (stamina < cost)
+        if (exhausted || stamina < cost)
         {
             DenyDodge();
             return false;
         }
         stamina -= cost;
         nextStaminaRegenTime = Time.time + staminaRegenDelay;
+
+        // ใช้จนกลิ้งครั้งต่อไปไม่ไหวแล้ว = หมดแรง ต้องรอเต็มก่อน
+        if (exhaustUntilFull && stamina < cost) exhausted = true;
 
         EndAttack(); // กลิ้งตัดท่าตีได้ (hitbox ปิดทันที)
 
@@ -402,6 +459,7 @@ public class Player : Character, IAttackAnimationListener
         AudioManager.Play(Sfx.Dodge);
         if (hasDodgeTrigger)
         {
+            if (HasAnimatorParameter(rollSpeedParameter)) animator.SetFloat(rollSpeedParameter, resolvedRollSpeed);
             animator.SetTrigger(dodgeTrigger);
         }
         return true;
@@ -417,6 +475,52 @@ public class Player : Character, IAttackAnimationListener
 
         float dodgeSpeed = dodgeDistance / Mathf.Max(dodgeDuration, 0.01f);
         controller.Move(dodgeDirection * dodgeSpeed * Time.deltaTime);
+    }
+
+    // ---------- Stun ----------
+
+    // ทำให้ผู้เล่นมึน duration วินาที (กำลังกลิ้ง i-frame อยู่ = หลบได้, โดนซ้ำระหว่างมึน = ต่อเวลาเป็นค่าที่ยาวกว่า)
+    public bool Stun(float duration)
+    {
+        if (IsDead || IsInvincible || duration <= 0f) return false;
+
+        stunEndTime = Mathf.Max(stunEndTime, Time.time + duration);
+        if (isStunned) return true;
+
+        isStunned = true;
+        isDodging = false;
+        EndAttack();
+        animator.ResetTrigger("Hit"); // ไม่ให้ท่าโดนตีค้างคิวไว้เล่นหลังหายมึน
+        if (HasAnimatorParameter(stunnedParameter)) animator.SetBool(stunnedParameter, true);
+        else Debug.LogWarning($"Player: Animator has no Bool parameter '{stunnedParameter}' for the stun animation.");
+
+        FloatingText.Spawn(transform.position + Vector3.up * (FeedbackHeight + 0.4f), "STUNNED", new Color(1f, 0.85f, 0.2f), 5.5f, duration);
+        return true;
+    }
+
+    private void EndStun()
+    {
+        isStunned = false;
+        stunEndTime = 0f;
+        if (HasAnimatorParameter(stunnedParameter)) animator.SetBool(stunnedParameter, false);
+    }
+
+    // ท่ากลิ้งในคลิปมักยาวกว่าการกลิ้งจริง (dodgeDuration) ทำให้ตัวไถลไปจบแล้วท่ายังกลิ้งไม่ถึงไหน
+    // → เร่งท่าให้ส่วนหลักของท่า (~85%) จบพร้อมการกลิ้ง
+    private float ResolveRollSpeed()
+    {
+        if (rollAnimSpeed > 0f) return rollAnimSpeed;
+        if (animator == null || animator.runtimeAnimatorController == null) return 1f;
+
+        foreach (AnimationClip clip in animator.runtimeAnimatorController.animationClips)
+        {
+            if (clip != null && clip.name.ToLowerInvariant().Contains("roll"))
+            {
+                float speed = clip.length * 0.85f / Mathf.Max(dodgeDuration, 0.05f);
+                return Mathf.Clamp(speed, 0.5f, 4f);
+            }
+        }
+        return 1f;
     }
 
     private bool HasAnimatorParameter(string parameterName)
@@ -589,12 +693,13 @@ public class Player : Character, IAttackAnimationListener
         UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
         if (Hp > 0)
         {
-            animator.SetTrigger("Hit");
+            if (!isStunned) animator.SetTrigger("Hit"); // กำลังมึนอยู่: คงท่ามึนไว้ ไม่สลับไปท่าโดนตี
             EndAttack(); // โดนตีสะดุดกลางท่า: ปิด hitbox ทันที
             AudioManager.Play(Sfx.PlayerHurt);
         }
         else
         {
+            if (isStunned) EndStun();
             animator.SetBool("isDead", true);
         }
     }
@@ -617,6 +722,7 @@ public class Player : Character, IAttackAnimationListener
     public void TeleportTo(Vector3 pos)
     {
         EndAttack();
+        EndStun();
         isDodging = false;
         velocity = Vector3.zero;
 
@@ -640,8 +746,10 @@ public class Player : Character, IAttackAnimationListener
         nextAttackTime = 0f;
         nextDodgeTime = 0f;
         stamina = maxStamina;
+        exhausted = false;
         facingLockUntil = 0f;
         EndAttack();
+        EndStun();
 
         animator.SetBool("isDead", false);
         controller.enabled = true;

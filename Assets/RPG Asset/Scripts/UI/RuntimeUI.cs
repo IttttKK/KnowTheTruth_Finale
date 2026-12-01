@@ -249,6 +249,43 @@ public static class RuntimeUI
         return image;
     }
 
+    // สไลเดอร์ 0-1 สร้างด้วยโค้ด: รางพื้น + แถบเติม + ปุ่มลาก (ตั้งค่าเริ่มต้นโดยไม่ยิง callback)
+    public static Slider CreateSlider(Transform parent, float height, float value, UnityAction<float> onChanged)
+    {
+        GameObject go = new GameObject("Slider", typeof(RectTransform), typeof(Slider), typeof(LayoutElement));
+        go.transform.SetParent(parent, false);
+        go.GetComponent<LayoutElement>().preferredHeight = height;
+
+        RectTransform background = CreateRect(go.transform, "Background", new Vector2(0f, 0.3f), new Vector2(1f, 0.7f));
+        background.gameObject.AddComponent<Image>().color = new Color(1f, 1f, 1f, 0.18f);
+
+        RectTransform fillArea = CreateRect(go.transform, "Fill Area", new Vector2(0f, 0.3f), new Vector2(1f, 0.7f));
+        fillArea.offsetMin = new Vector2(5f, 0f);
+        fillArea.offsetMax = new Vector2(-15f, 0f);
+        RectTransform fill = CreateRect(fillArea, "Fill", Vector2.zero, Vector2.one);
+        fill.gameObject.AddComponent<Image>().color = Gold;
+        fill.sizeDelta = new Vector2(10f, 0f);
+
+        RectTransform slideArea = CreateRect(go.transform, "Handle Slide Area", Vector2.zero, Vector2.one);
+        slideArea.offsetMin = new Vector2(10f, 0f);
+        slideArea.offsetMax = new Vector2(-10f, 0f);
+        RectTransform handle = CreateRect(slideArea, "Handle", Vector2.zero, Vector2.one);
+        Image handleImage = handle.gameObject.AddComponent<Image>();
+        handleImage.color = Color.white;
+        handle.sizeDelta = new Vector2(20f, 0f);
+
+        Slider slider = go.GetComponent<Slider>();
+        slider.fillRect = fill;
+        slider.handleRect = handle;
+        slider.targetGraphic = handleImage;
+        slider.direction = Slider.Direction.LeftToRight;
+        slider.minValue = 0f;
+        slider.maxValue = 1f;
+        slider.SetValueWithoutNotify(value);
+        if (onChanged != null) slider.onValueChanged.AddListener(onChanged);
+        return slider;
+    }
+
     // ---------- Styling (อ่านจาก UISkin) ----------
 
     private static void StyleButton(Image image, Button button)

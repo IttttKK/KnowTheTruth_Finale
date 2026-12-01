@@ -12,6 +12,8 @@ public class BossEnemy : Enemy
     [SerializeField] private float slamWindup = 1.1f;
     [SerializeField] private float slamRadius = 4.5f;
     [SerializeField] private float slamDamageMultiplier = 1.5f;
+    [Tooltip("โดน Slam แล้วผู้เล่นมึนกี่วินาที (0 = ไม่มึน) กลิ้งหลบทัน = ไม่โดนทั้งดาเมจและมึน")]
+    [SerializeField] private float slamStunDuration = 1.5f;
 
     [Header("Boss — Enrage")]
     [SerializeField, Range(0.05f, 0.9f)] private float enrageHpRatio = 0.5f;
@@ -61,6 +63,7 @@ public class BossEnemy : Enemy
         {
             int damage = Mathf.RoundToInt(CurrentAttackDamage * slamDamageMultiplier);
             Player.TakeDamage(damage, this);
+            if (slamStunDuration > 0f) Player.Stun(slamStunDuration);
         }
     }
 

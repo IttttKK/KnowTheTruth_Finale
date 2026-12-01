@@ -14,6 +14,12 @@ public class Inventory : MonoBehaviour
 {
     [SerializeField, Min(1)] private int capacity = 16;
 
+    [Header("ทิ้งของ")]
+    [Tooltip("เปิด = ของที่ทิ้งตกลงพื้นหน้าตัว เก็บคืนได้ (กด E), ปิด = ทิ้งแล้วหายไปเลย")]
+    [SerializeField] private bool dropSpawnsPickup = true;
+    [Tooltip("ของที่ตกพื้นหายเองหลังกี่วินาที (0 = ไม่หาย)")]
+    [SerializeField] private float dropLifetime = 120f;
+
     private readonly List<InventorySlot> slots = new List<InventorySlot>();
     private Player player;
 
@@ -123,6 +129,31 @@ public class Inventory : MonoBehaviour
         }
 
         Changed?.Invoke();
+        return true;
+    }
+
+    // ทิ้งไอเทมออกจากกระเป๋า (ตกพื้นหน้าตัวผู้เล่น หรือหายไปเลย ตาม dropSpawnsPickup)
+    public bool Drop(ItemSO item, int amount = 1)
+    {
+        if (item == null || amount <= 0) return false;
+        amount = Mathf.Min(amount, Count(item));
+        if (amount <= 0 || !Remove(item, amount)) return false;
+
+        if (dropSpawnsPickup && player != null)
+        {
+            Vector3 forward = player.transform.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 0.01f) forward = Vector3.forward;
+            Vector3 position = player.transform.position + forward.normalized * 1.3f + Random.insideUnitSphere * 0.2f;
+            position.y = player.transform.position.y;
+            WorldItemDrop.Spawn(item, amount, position, dropLifetime);
+        }
+
+        if (player != null)
+        {
+            string text = amount > 1 ? $"- {item.itemName} x{amount}" : $"- {item.itemName}";
+            FloatingText.Spawn(player.transform.position + Vector3.up * 2.2f, text, new Color(0.75f, 0.75f, 0.8f), 4f, 1f);
+        }
         return true;
     }
 

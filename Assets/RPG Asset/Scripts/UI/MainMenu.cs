@@ -24,9 +24,9 @@ public class MainMenu : MonoBehaviour
     [SerializeField] private Button continueButton;
     [SerializeField] private Button newGameButton;
     [SerializeField] private Button quitButton;
-    [Tooltip("(ไม่บังคับ) ปุ่มเปิด/ปิดหน้าต่าง Settings ที่ทำเอง")]
+    [Tooltip("(ไม่บังคับ) ปุ่ม Settings: ถ้าใส่ Settings Window ด้วย = เปิดหน้าต่างที่ทำเอง, ไม่ใส่ = เปิดหน้าต่างปรับเสียงแบบโค้ด (SettingsPanel)")]
     [SerializeField] private Button settingsButton;
-    [Tooltip("(ไม่บังคับ) หน้าต่าง Settings ที่ทำเอง: ปุ่ม Settings จะสลับเปิด/ปิด GameObject นี้ ใส่ปุ่ม Close ในหน้าต่างแล้วตั้ง OnClick → MainMenu.CloseSettings")]
+    [Tooltip("(ไม่บังคับ) หน้าต่าง Settings ที่ทำเอง (ใส่ VolumeSliders ไว้ในนั้นเพื่อปรับเสียง): ปุ่ม Settings จะสลับเปิด/ปิด GameObject นี้ ปุ่ม Close ให้ตั้ง OnClick → MainMenu.CloseSettings / กด Esc ก็ปิดได้")]
     [SerializeField] private GameObject settingsWindow;
     [Tooltip("(ไม่บังคับ) ข้อความชื่อเกม: ใส่แล้วจะถูกเปลี่ยนเป็น Game Title ด้านบน ไม่ใส่ = ใช้ข้อความที่พิมพ์ไว้ใน Editor")]
     [SerializeField] private TMP_Text titleText;
@@ -110,9 +110,18 @@ public class MainMenu : MonoBehaviour
 
     private void ToggleSettings()
     {
-        if (settingsWindow == null) return;
+        if (settingsWindow == null)
+        {
+            SettingsPanel.Show(); // ไม่ได้ทำหน้าต่างเอง → ใช้หน้าต่างปรับเสียงแบบโค้ด
+            return;
+        }
         settingsWindow.SetActive(!settingsWindow.activeSelf);
         CancelNewGameConfirm();
+    }
+
+    private void Update()
+    {
+        if (settingsWindow != null && settingsWindow.activeSelf && Input.GetKeyDown(KeyCode.Escape)) CloseSettings();
     }
 
     // ใช้กับปุ่ม Close ในหน้าต่าง Settings (ตั้ง OnClick เองใน Inspector)
@@ -134,7 +143,7 @@ public class MainMenu : MonoBehaviour
     {
         Canvas canvas = RuntimeUI.CreateCanvas("MainMenuCanvas", 0);
         RectTransform background = RuntimeUI.CreateFullScreenPanel(canvas.transform, "Background", new Color(0.05f, 0.07f, 0.12f, 1f));
-        RectTransform panel = RuntimeUI.CreatePanel(background, "Panel", new Vector2(520f, 560f), new Color(0f, 0f, 0f, 0f));
+        RectTransform panel = RuntimeUI.CreatePanel(background, "Panel", new Vector2(520f, 640f), new Color(0f, 0f, 0f, 0f));
         RuntimeUI.AddVerticalLayout(panel, 18f, 20f);
 
         RuntimeUI.CreateText(panel, gameTitle, 84, TextAlignmentOptions.Center, RuntimeUI.Gold, 150f);
@@ -144,11 +153,32 @@ public class MainMenu : MonoBehaviour
 
         newGameButton = RuntimeUI.CreateButton(panel, "New Game", OnNewGame, 64f, 30f);
         newGameOriginalLabel = "New Game";
+        settingsButton = RuntimeUI.CreateButton(panel, "Settings", SettingsPanel.Show, 64f, 30f);
         quitButton = RuntimeUI.CreateButton(panel, "Quit", GameMenu.QuitGame, 64f, 30f);
     }
 
 #if UNITY_EDITOR
     // คลิกขวาที่คอมโพเนนต์ > Create Editable UI : สร้างเมนูเป็น GameObject จริงในซีน แล้วผูกช่องให้ครบ จากนั้นจัดวางเองได้เลย
+    private static Slider CreateVolumeRow(Transform parent, string label, float value, out TMP_Text valueText)
+    {
+        RectTransform row = RuntimeUI.CreateRect(parent, label + "Row", Vector2.zero, Vector2.one);
+        RuntimeUI.AddHorizontalLayout(row, 16f, 0f);
+        RuntimeUI.AddLayoutElement(row.gameObject, 56f);
+
+        TMP_Text nameText = RuntimeUI.CreateText(row, label, 28, TextAlignmentOptions.Left);
+        nameText.name = label + "Label";
+        RuntimeUI.AddLayoutElement(nameText.gameObject).preferredWidth = 160f;
+
+        Slider slider = RuntimeUI.CreateSlider(row, 40f, value, null);
+        slider.name = label + "Slider";
+        slider.GetComponent<LayoutElement>().flexibleWidth = 20f;
+
+        valueText = RuntimeUI.CreateText(row, Mathf.RoundToInt(value * 100f) + "%", 28, TextAlignmentOptions.Right);
+        valueText.name = label + "Value";
+        RuntimeUI.AddLayoutElement(valueText.gameObject).preferredWidth = 90f;
+        return slider;
+    }
+
     [ContextMenu("Create Editable UI")]
     private void CreateEditableUI()
     {
@@ -158,7 +188,6 @@ public class MainMenu : MonoBehaviour
 
         Canvas canvas = RuntimeUI.CreateCanvas("MainMenuCanvas", 0);
         Undo.RegisterCreatedObjectUndo(canvas.gameObject, "Create Main Menu UI");
-        EventSystemUndo();
 
         RectTransform background = RuntimeUI.CreateFullScreenPanel(canvas.transform, "Background", new Color(0.05f, 0.07f, 0.12f, 1f));
 
@@ -185,11 +214,28 @@ public class MainMenu : MonoBehaviour
         Button quit = RuntimeUI.CreateButton(buttons, "Quit", null, 64f, 30f); quit.name = "QuitButton";
 
         // หน้าต่าง Settings ตัวอย่าง (ว่าง ใส่ของเองได้) + ปุ่ม Close ที่ผูก CloseSettings ไว้แล้ว
-        RectTransform window = RuntimeUI.CreatePanel(background, "SettingsWindow", new Vector2(640f, 480f), new Color(0.09f, 0.11f, 0.16f, 0.97f));
+        RectTransform window = RuntimeUI.CreatePanel(background, "SettingsWindow", new Vector2(720f, 520f), new Color(0.09f, 0.11f, 0.16f, 0.97f));
         TextMeshProUGUI windowTitle = RuntimeUI.CreateText(window, "Settings", 44, TextAlignmentOptions.Center);
         RectTransform wt = windowTitle.rectTransform;
         wt.anchorMin = new Vector2(0f, 1f); wt.anchorMax = new Vector2(1f, 1f); wt.pivot = new Vector2(0.5f, 1f);
         wt.sizeDelta = new Vector2(0f, 80f); wt.anchoredPosition = new Vector2(0f, -10f);
+
+        // แถวปรับเสียง: ชื่อ | Slider | %  (จัดตำแหน่งเองได้ทุกชิ้น)
+        RectTransform rows = RuntimeUI.CreateRect(window, "VolumeRows", new Vector2(0f, 0f), new Vector2(1f, 1f));
+        rows.offsetMin = new Vector2(40f, 160f);
+        rows.offsetMax = new Vector2(-40f, -100f);
+        RuntimeUI.AddVerticalLayout(rows, 14f, 0f);
+        Slider master = CreateVolumeRow(rows, "Master", VolumeSettings.MasterVolume, out TMP_Text masterText);
+        Slider music = CreateVolumeRow(rows, "Music", VolumeSettings.MusicVolume, out TMP_Text musicText);
+        Slider sfx = CreateVolumeRow(rows, "Sound FX", VolumeSettings.SfxVolume, out TMP_Text sfxText);
+
+        Button reset = RuntimeUI.CreateButton(window, "Reset to Default", null, 50f, 24f); reset.name = "ResetButton";
+        RectTransform resetRect = (RectTransform)reset.transform;
+        resetRect.anchorMin = new Vector2(0.5f, 0f); resetRect.anchorMax = new Vector2(0.5f, 0f); resetRect.pivot = new Vector2(0.5f, 0f);
+        resetRect.sizeDelta = new Vector2(300f, 50f); resetRect.anchoredPosition = new Vector2(0f, 92f);
+
+        VolumeSliders volume = window.gameObject.AddComponent<VolumeSliders>();
+        volume.EditorAssign(master, music, sfx, masterText, musicText, sfxText, reset);
 
         Button close = RuntimeUI.CreateButton(window, "Close", null, 56f, 26f); close.name = "CloseButton";
         RectTransform closeRect = (RectTransform)close.transform;
@@ -210,12 +256,6 @@ public class MainMenu : MonoBehaviour
 
         Selection.activeGameObject = background.gameObject;
         Debug.Log("MainMenu: created editable UI under 'MainMenuCanvas'. Move/restyle it freely, then save the scene.");
-    }
-
-    private static void EventSystemUndo()
-    {
-        var es = Object.FindFirstObjectByType<UnityEngine.EventSystems.EventSystem>();
-        if (es != null) Undo.RegisterCreatedObjectUndo(es.gameObject, "Create EventSystem");
     }
 #endif
 }

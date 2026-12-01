@@ -60,11 +60,27 @@ public class AudioManager : MonoBehaviour
 
     private void Start()
     {
+        VolumeSettings.Changed += ApplyMusicVolume;
+
         if (music != null)
         {
             musicSource.clip = music;
-            musicSource.volume = musicVolume;
+            ApplyMusicVolume();
             musicSource.Play();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        VolumeSettings.Changed -= ApplyMusicVolume;
+    }
+
+    // ระดับเสียงเพลงจริง = ค่าที่ตั้งใน Inspector × Master × Music จากหน้าตั้งค่า
+    private void ApplyMusicVolume()
+    {
+        if (musicSource != null)
+        {
+            musicSource.volume = musicVolume * VolumeSettings.MasterVolume * VolumeSettings.MusicVolume;
         }
     }
 
@@ -81,7 +97,7 @@ public class AudioManager : MonoBehaviour
         AudioClip clip = entry.clips[Random.Range(0, entry.clips.Length)];
         if (clip != null)
         {
-            sfxSource.PlayOneShot(clip, entry.volume * sfxVolume);
+            sfxSource.PlayOneShot(clip, entry.volume * sfxVolume * VolumeSettings.MasterVolume * VolumeSettings.SfxVolume);
         }
     }
 }

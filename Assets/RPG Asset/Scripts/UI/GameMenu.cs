@@ -30,13 +30,14 @@ public class GameMenu : MonoBehaviour
 
         // --- เมนูพัก ---
         pauseRoot = RuntimeUI.CreateFullScreenPanel(canvas.transform, "Pause", RuntimeUI.DimColor).gameObject;
-        RectTransform panel = RuntimeUI.CreateWindow(pauseRoot.transform, "Panel", new Vector2(480f, 600f));
+        RectTransform panel = RuntimeUI.CreateWindow(pauseRoot.transform, "Panel", new Vector2(480f, 690f));
         RuntimeUI.AddVerticalLayout(panel, 14f, 26f);
 
         RuntimeUI.CreateText(panel, "PAUSED", 52, TextAlignmentOptions.Center, RuntimeUI.Gold, 80f);
         RuntimeUI.CreateButton(panel, "Resume", ClosePause);
         RuntimeUI.CreateButton(panel, "Save Game", OnSaveClicked);
         loadButton = RuntimeUI.CreateButton(panel, "Load Last Save", OnLoadClicked);
+        RuntimeUI.CreateButton(panel, "Settings", SettingsPanel.Show);
         RuntimeUI.CreateButton(panel, "Main Menu", GoToMainMenu);
         RuntimeUI.CreateButton(panel, "Quit", QuitGame);
         pauseMessage = RuntimeUI.CreateText(panel, "", 24, TextAlignmentOptions.Center, new Color(1f, 0.9f, 0.5f), 36f);
@@ -58,6 +59,7 @@ public class GameMenu : MonoBehaviour
     private void Update()
     {
         if (!Input.GetKeyDown(KeyCode.Escape)) return;
+        if (SettingsPanel.IsOpen || SettingsPanel.LastCloseFrame == Time.frameCount) return; // Esc นี้ใช้ปิดหน้าตั้งค่าไปแล้ว
 
         GameManager gm = GameManager.Instance;
         if (gm == null || gm.IsGameEnded) return;
