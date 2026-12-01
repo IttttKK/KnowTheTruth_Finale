@@ -105,6 +105,10 @@ public class Enemy : Character, IAttackAnimationListener
     private float stunUntil;
     private bool stunWasStopped;
 
+    // ท่าพิเศษที่ลูกหลานคุมเองทั้งท่า (เช่น บอสพุ่งชาร์จ/ขว้างหิน): ระหว่างนี้ state machine หยุดคิด
+    private bool customAction;
+    private bool aggroOnStart; // ลูกน้องที่บอสเรียกออกมา: เริ่มไล่ผู้เล่นทันที
+
     public NavMeshAgent Agent => agent;
     public Player Player => player;
     public Vector3 SpawnPosition => spawnPosition;
@@ -116,6 +120,13 @@ public class Enemy : Character, IAttackAnimationListener
     public Transform[] PatrolPoints => patrolPoints;
     public bool IsAttacking => isAttacking;
     public int CurrentAttackDamage => Mathf.RoundToInt(attackPoints * damageMultiplier);
+
+    // ให้ลูกหลาน (BossEnemy) ใช้
+    protected bool InCustomAction => customAction;
+    protected bool IsStunnedNow => stunned;
+    protected Animator EnemyAnimator => animator;
+    protected float HealthBarHeight => healthBarHeight;
+    protected AttackHitbox[] Hitboxes => hitboxes;
 
     protected override Color DamageTextColor => new Color(1f, 0.92f, 0.4f);
     protected override float FeedbackHeight => healthBarHeight;
@@ -176,7 +187,7 @@ public class Enemy : Character, IAttackAnimationListener
             Debug.LogWarning($"{name} is set to Patrol but has no PatrolPoints assigned. Falling back to StandStill.");
         }
 
-        TransitionTo(CreateInitialState());
+        TransitionTo(aggroOnStart && IsPlayerTargetable ? new ChaseState(this) : CreateInitialState());
     }
 
     protected virtual void Update()
@@ -199,6 +210,8 @@ public class Enemy : Character, IAttackAnimationListener
             stunned = false;
             agent.isStopped = stunWasStopped;
         }
+
+        if (customAction) return; // ท่าพิเศษคุมตัวเองอยู่
 
         currentState?.Tick(deltaTime);
     }
@@ -441,6 +454,11 @@ public class Enemy : Character, IAttackAnimationListener
         attackRoutine = null;
         isAttacking = false;
         attackCommitted = false;
+        if (customAction)
+        {
+            customAction = false;
+            if (agent != null && agent.enabled && agent.isOnNavMesh) agent.isStopped = false;
+        }
         if (restartCooldown) lastAttackTime = Time.time;
         waitingForAnimation = false;
         EndHitboxes();
@@ -450,6 +468,57 @@ public class Enemy : Character, IAttackAnimationListener
 
     // ลูกหลาน override ได้: ท่าตีถูกขัด (โดนตีสะดุด/ตาย) เช่น RangedEnemy ยกเลิกกระสุนที่รอยิง
     protected virtual void OnAttackCancelled() { }
+
+    // ---------- ท่าพิเศษที่ลูกหลานคุมเอง ----------
+
+    // เริ่มท่าพิเศษ: ล็อกท่า (super armor) หยุด state machine และหยุดเดิน จนกว่า routine จะจบ
+    // ตาย/ถูกยกเลิก → routine หยุดทันที และเรียก OnAttackCancelled ให้เก็บกวาด
+    protected bool StartCustomAction(IEnumerator routine)
+    {
+        if (IsDead || isAttacking || routine == null) return false;
+        attackRoutine = StartCoroutine(CustomActionRoutine(routine));
+        return true;
+    }
+
+    private IEnumerator CustomActionRoutine(IEnumerator routine)
+    {
+        isAttacking = true;
+        customAction = true;
+        attackCommitted = true;
+        if (agent.isOnNavMesh)
+        {
+            agent.isStopped = true;
+            agent.ResetPath();
+        }
+        SetMovementState(0);
+
+        // วน routine เองในเฟรมเดียวกัน (ไม่ซ้อน coroutine) เพื่อให้ StopCoroutine หยุดได้ทั้งก้อน
+        while (routine.MoveNext()) yield return routine.Current;
+
+        customAction = false;
+        isAttacking = false;
+        attackCommitted = false;
+        attackRoutine = null;
+        lastAttackTime = Time.time;
+
+        if (!IsDead && agent.isOnNavMesh)
+        {
+            agent.isStopped = false;
+            TransitionTo(IsPlayerTargetable ? new ChaseState(this) : CreateLostSightState());
+        }
+    }
+
+    // ลูกน้องที่ถูกเรียกออกมา: ไม่เกิดใหม่ เห็นไกลขึ้น ไล่ผู้เล่นทันที และให้รางวัลน้อยลง
+    public void ConfigureAsSummon(float rewardScale)
+    {
+        respawn = false;
+        aggroOnStart = true;
+        visionRange = Mathf.Max(visionRange, 15f);
+        rewardScale = Mathf.Clamp01(rewardScale);
+        experienceReward = Mathf.RoundToInt(experienceReward * rewardScale);
+        minGoldDrop = Mathf.RoundToInt(minGoldDrop * rewardScale);
+        maxGoldDrop = Mathf.RoundToInt(maxGoldDrop * rewardScale);
+    }
 
     // รับสัญญาณจาก AttackAnimationEvents (Animation Event: AttackStart / AttackEnd)
     public virtual void OnAttackStart() { }
@@ -570,7 +639,7 @@ public class Enemy : Character, IAttackAnimationListener
         return sr;
     }
 
-    private void ShowTelegraph(float radius)
+    protected void ShowTelegraph(float radius)
     {
         EnsureTelegraph();
         telegraphRoot.gameObject.SetActive(true);
@@ -579,14 +648,14 @@ public class Enemy : Character, IAttackAnimationListener
         telegraphFill.transform.localScale = Vector3.zero;
     }
 
-    private void UpdateTelegraph(float progress, float radius)
+    protected void UpdateTelegraph(float progress, float radius)
     {
         if (telegraphRoot == null || !telegraphRoot.gameObject.activeSelf) return;
         telegraphRoot.position = transform.position + Vector3.up * 0.05f;
         telegraphFill.transform.localScale = Vector3.one * radius * 2f * progress;
     }
 
-    private void HideTelegraph()
+    protected void HideTelegraph()
     {
         if (telegraphRoot != null) telegraphRoot.gameObject.SetActive(false);
     }
@@ -669,6 +738,9 @@ public class Enemy : Character, IAttackAnimationListener
         lastAttackTime = float.NegativeInfinity;
         waitingForAnimation = false;
         attackAnimationDone = false;
+        customAction = false;
+        isAttacking = false;
+        attackCommitted = false;
         HideTelegraph();
 
         if (animator != null)

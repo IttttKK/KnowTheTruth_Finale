@@ -113,6 +113,8 @@ MonoBehaviour:
   enrageMoveSpeed: 1.3
   deathDrops: []
   winOnDeath: 0
+  minionPrefabs:
+  - {fileID: 3933920062961076124, guid: b825b1f7737c066479be1bb7e1e3372d, type: 3}
 --- !u!65 &4416093001770000005
 BoxCollider:
   m_ObjectHideFlags: 0

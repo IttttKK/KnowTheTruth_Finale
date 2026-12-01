@@ -132,6 +132,16 @@ public class Player : Character, IAttackAnimationListener
     public bool IsStunned => isStunned;
     public bool IsAttacking => attackInProgress;
     public bool IsInvincible => Time.time < invincibleUntil;
+    public bool IsGrounded => isGrounded; // บอส: คลื่นกระแทกโดนเฉพาะตอนยืนบนพื้น (ต้องกระโดดหลบ)
+
+    // ดาเมจที่กลิ้งหลบไม่ได้ (เช่น คลื่นกระแทกของบอสที่ต้องกระโดดหลบ)
+    public void TakeUnblockableDamage(int damage, Character attacker)
+    {
+        float saved = invincibleUntil;
+        invincibleUntil = 0f;
+        TakeDamage(damage, attacker);
+        invincibleUntil = Mathf.Max(invincibleUntil, saved);
+    }
 
     protected override Color DamageTextColor => new Color(1f, 0.35f, 0.3f);
 
