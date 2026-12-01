@@ -434,12 +434,16 @@ public class Enemy : Character, IAttackAnimationListener
         waitingForAnimation = false;
         EndHitboxes();
         HideTelegraph();
+        OnAttackCancelled();
     }
 
-    // รับสัญญาณจาก AttackAnimationEvents (Animation Event: AttackStart / AttackEnd)
-    public void OnAttackStart() { }
+    // ลูกหลาน override ได้: ท่าตีถูกขัด (โดนตีสะดุด/ตาย) เช่น RangedEnemy ยกเลิกกระสุนที่รอยิง
+    protected virtual void OnAttackCancelled() { }
 
-    public void OnAttackEnd()
+    // รับสัญญาณจาก AttackAnimationEvents (Animation Event: AttackStart / AttackEnd)
+    public virtual void OnAttackStart() { }
+
+    public virtual void OnAttackEnd()
     {
         attackAnimationDone = true;
     }

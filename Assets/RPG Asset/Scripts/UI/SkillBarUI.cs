@@ -23,6 +23,7 @@ public class SkillBarUI : MonoBehaviour
 
     private Player player;
     private Slot[] slots;
+    private TMP_Text buffText;
 
     private void Start()
     {
@@ -35,6 +36,13 @@ public class SkillBarUI : MonoBehaviour
     {
         Canvas canvas = RuntimeUI.CreateCanvas("SkillBarCanvas", 5);
         canvas.transform.SetParent(transform, false);
+
+        // แถวสถานะบัฟ (ถือสองมือ / Blood Rage) เหนือช่องสกิล
+        RectTransform buffRect = RuntimeUI.CreateRect(canvas.transform, "BuffStatus", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f));
+        buffRect.pivot = new Vector2(0.5f, 0f);
+        buffRect.sizeDelta = new Vector2(700f, 30f);
+        buffRect.anchoredPosition = anchoredPosition + new Vector2(0f, slotSize + 6f);
+        buffText = RuntimeUI.CreateFilledText(buffRect, "", 20, TextAlignmentOptions.Center, new Color(1f, 0.8f, 0.4f));
 
         int count = Player.SkillSlotCount;
         slots = new Slot[count];
@@ -87,6 +95,7 @@ public class SkillBarUI : MonoBehaviour
     private void LateUpdate()
     {
         if (player == null || slots == null) return;
+        if (buffText != null) buffText.text = player.BuffStatusText;
 
         for (int i = 0; i < slots.Length; i++)
         {

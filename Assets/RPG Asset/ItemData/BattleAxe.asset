@@ -14,9 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   itemName: BattleAxe
   icon: {fileID: 21300000, guid: 4ffe3e2e0c07c5d479b6ec59368aada3, type: 3}
-  description: old axe
+  description: A battle axe. Equip two to dual wield for faster swings and lifesteal.
   value: 100
   slot: 0
   bonusAttack: 30
   bonusDefense: 0
   modelPrefab: {fileID: 5006628123604613708, guid: 11998c619d079274db239c25850ef5bc, type: 3}
+  weaponType: 3
+  dualWield: 1
+  dualWieldAttackSpeedBonus: 0.3
+  dualWieldLifeStealPercent: 1

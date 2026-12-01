@@ -37,4 +37,5 @@ public class SaveData
     public string shieldId;
     public List<ItemSave> inventory = new List<ItemSave>();
     public List<QuestSave> quests = new List<QuestSave>();
+    public List<string> unlockedDoors = new List<string>(); // ประตูล็อคที่ปลดแล้ว (LockedDoor)
 }

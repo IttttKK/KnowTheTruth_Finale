@@ -105,6 +105,7 @@ public class MainMenu : MonoBehaviour
 
         SaveSystem.Delete();
         SaveSystem.PendingLoad = false;
+        LockedDoor.ClearUnlocked();
         GameMenu.LoadScene(gameSceneName);
     }
 

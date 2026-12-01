@@ -5,6 +5,7 @@ using UnityEngine;
 //   ดาบ/อาวุธระยะประชิด: Q = Whirlwind (ฟันรอบตัว), R = Dash Strike (พุ่งฟัน)
 //   ธนู:                 Q = Multi Shot (ยิง 5 ดอกกระจาย), R = Piercing Arrow (ลูกทะลุ)
 //   ดาบเวท:              Q = Fireball (ลูกไฟระเบิด), R = Heal (ฟื้นเลือด 30%)
+//   ขวาน:                Q = Blood Rage (เสียเลือด 15% แลก ATK +50% 8 วิ), R = Leap Slam (พุ่งเข้าไปฟาดเป็นวงกว้าง + กระเด็น)
 public static class DefaultSkills
 {
     private static readonly Dictionary<WeaponType, SkillSO[]> cache = new Dictionary<WeaponType, SkillSO[]>();
@@ -54,6 +55,17 @@ public static class DefaultSkills
                 HealSkillSO heal = SkillSO.CreateRuntime<HealSkillSO>("Heal", 40, 15f, "Restore 30% of your max HP.");
                 heal.healPercent = 30; heal.castLockDuration = 0.4f;
                 return new SkillSO[] { fireball, heal };
+            }
+            case WeaponType.Axe:
+            {
+                BloodRageSkillSO rage = SkillSO.CreateRuntime<BloodRageSkillSO>("Blood Rage", 0, 15f, "Sacrifice 15% max HP to gain +50% ATK for 8 seconds.");
+                rage.hpCostPercent = 15f; rage.attackBonusPercent = 0.5f; rage.duration = 8f; rage.castLockDuration = 0.3f;
+
+                DashSkillSO slam = SkillSO.CreateRuntime<DashSkillSO>("Leap Slam", 25, 9f, "Dash in and smash the ground, hitting and knocking back everything around.");
+                slam.distance = 6f; slam.duration = 0.3f; slam.damageAlongPath = false; slam.castLockDuration = 0f;
+                slam.endAreaRadius = 3.5f; slam.endAreaDamageMultiplier = 2.5f; slam.endAreaKnockback = 12f;
+                slam.effectColor = new Color(1f, 0.55f, 0.2f, 1f);
+                return new SkillSO[] { rage, slam };
             }
             default:
             {

@@ -21,6 +21,11 @@ public abstract class SkillSO : ScriptableObject
     [Tooltip("ล็อกการเดิน/ตีระหว่างร่ายสกิลกี่วินาที (0 = ไม่ล็อก)")]
     [Min(0f)] public float castLockDuration = 0.3f;
 
+    // เงื่อนไขเพิ่มเติมก่อนใช้ (เช่น เลือดพอจ่ายไหม) คืน false = ใช้ไม่ได้ ไม่เสีย Mana/คูลดาวน์
+    public virtual bool CanActivate(Player caster) => true;
+    // ข้อความที่ขึ้นเมื่อ CanActivate เป็น false
+    public virtual string CannotActivateMessage => null;
+
     // ทำงานของสกิล (Player เป็นคนเรียกผ่าน StartCoroutine หลังหัก Mana และเริ่มคูลดาวน์แล้ว)
     public abstract IEnumerator Execute(Player caster, Vector3 aimDirection);
 

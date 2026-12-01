@@ -259,6 +259,8 @@ public class GameManager : MonoBehaviour
             data.quests = QuestManager.Instance.Export();
         }
 
+        data.unlockedDoors = LockedDoor.ExportUnlocked();
+
         SaveSystem.Save(data);
         FloatingText.Spawn(player.transform.position + Vector3.up * 2.2f, "Game Saved", Color.cyan, 5f, 1.2f);
         return true;
@@ -307,6 +309,7 @@ public class GameManager : MonoBehaviour
         }
 
         QuestManager.Instance?.Import(data.quests, database);
+        LockedDoor.ImportUnlocked(data.unlockedDoors);
 
         UIManager.Instance?.UpdateExpUI(experiencePoints, ExpToNextLevel);
         UIManager.Instance?.UpdateLevelUI(level);

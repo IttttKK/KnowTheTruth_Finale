@@ -202,7 +202,9 @@ public class InventoryUI : MonoBehaviour
                 if (equipment.slot == EquipSlot.Weapon)
                 {
                     // ประเภทอาวุธ + สกิล Q / R ที่จะได้
-                    extra += $"\n<color=#9CF>{equipment.weaponType}</color>";
+                    extra += $"\n<color=#9CF>{equipment.weaponType}{(equipment.dualWield ? "  (Dual Wield)" : "")}</color>";
+                    if (equipment.dualWield)
+                        extra += $"\n<color=#FC8>Equip 2 to dual wield: +{Mathf.RoundToInt(equipment.dualWieldAttackSpeedBonus * 100f)}% ATK SPD, heal {equipment.dualWieldLifeStealPercent}% HP per hit</color>";
                     SkillSO[] skills = DefaultSkills.For(equipment);
                     for (int si = 0; si < skills.Length && si < Player.SkillSlotCount; si++)
                     {
@@ -229,10 +231,10 @@ public class InventoryUI : MonoBehaviour
         // สเตตัสผู้เล่น
         GameManager gm = GameManager.Instance;
         string weapon = player.EquippedWeapon != null ? player.EquippedWeapon.itemName : "-";
-        string shield = player.EquippedShield != null ? player.EquippedShield.itemName : "-";
+        string shield = player.EquippedShield != null ? player.EquippedShield.itemName : "-"; // ช่องมือซ้าย: โล่ หรืออาวุธคู่
         string levelText = gm != null ? $"Lv {gm.Level}    " : "";
         string goldText = gm != null ? $"    Gold {gm.Gold}" : "";
         statsText.text = $"{levelText}HP {player.Hp}/{player.MaxHp}    ATK {player.AttackPoints}    DEF {player.DefensePoints}{goldText}\n" +
-                         $"Weapon: {weapon}    Shield: {shield}";
+                         $"Weapon: {weapon}    Off-hand: {shield}{(player.IsDualWielding ? "  <color=#FC8>(Dual Wield)</color>" : "")}";
     }
 }

@@ -153,6 +153,15 @@ public class Player : Character, IAttackAnimationListener
     [Header("Equipment")]
     [SerializeField] private Transform weaponSocket; // จุดยึดที่มือขวา (child ของ bone มือขวา)
     [SerializeField] private Transform shieldSocket; // จุดยึดที่มือซ้าย (child ของ bone มือซ้าย)
+    [Tooltip("(ไม่บังคับ) จุดยึดอาวุธมือซ้าย เช่น ธนู ไม่ใส่ = ใช้ Shield Socket")]
+    [SerializeField] private Transform leftHandWeaponSocket;
+    private Coroutine pendingShotRoutine;
+    private bool hasAttackSpeedParam;
+
+    // บัฟเพิ่ม ATK ชั่วคราว (เช่น Blood Rage ของขวาน)
+    private int attackBuffAmount;
+    private float attackBuffEndTime;
+    private string attackBuffName;
     [SerializeField] private EquipmentSO equippedWeapon;
     [SerializeField] private EquipmentSO equippedShield;
     private GameObject equippedWeaponModel;
@@ -168,6 +177,7 @@ public class Player : Character, IAttackAnimationListener
         controller = GetComponent<CharacterController>();
         animator = GetComponent<Animator>();
         hasDodgeTrigger = HasAnimatorParameter(dodgeTrigger);
+        hasAttackSpeedParam = HasAnimatorParameter("AttackSpeed");
         resolvedRollSpeed = ResolveRollSpeed();
 
         stamina = maxStamina;
@@ -198,6 +208,10 @@ public class Player : Character, IAttackAnimationListener
 
     void Update()
     {
+        // บัฟหมดเวลา / ความเร็วท่าตี (ทำก่อนเช็คสตั้นหรือกลิ้ง ให้นับเวลาเสมอ)
+        if (attackBuffAmount != 0 && Time.time >= attackBuffEndTime) EndAttackBuff();
+        if (hasAttackSpeedParam) animator.SetFloat("AttackSpeed", AttackSpeedMultiplier);
+
         Vector3 currentVelocity = velocity;
         currentVelocity.y += gravity * Time.deltaTime;
         velocity = currentVelocity;
@@ -385,7 +399,8 @@ public class Player : Character, IAttackAnimationListener
             return;
         }
 
-        nextAttackTime = Time.time + (weapon != null && weapon.attackCooldown > 0f ? weapon.attackCooldown : attackCooldown);
+        float cooldown = weapon != null && weapon.attackCooldown > 0f ? weapon.attackCooldown : attackCooldown;
+        nextAttackTime = Time.time + cooldown / AttackSpeedMultiplier;
 
         // หันไปทางเมาส์ทันทีแล้วล็อกทิศไว้ช่วงสั้นๆ ให้ภาพตรงกับทิศที่ตีจริง
         Vector3 aim = GetAimDirection();
@@ -450,12 +465,103 @@ public class Player : Character, IAttackAnimationListener
     // ฟันโดนศัตรู (เรียกจากการตีแบบวงพัด และจาก AttackHitbox): ดาบเวทได้ Mana คืนตามจำนวนตัวที่โดน
     public void NotifyMeleeHit(int targets = 1)
     {
-        if (equippedWeapon == null || equippedWeapon.manaOnHit <= 0f || targets <= 0) return;
-        RestoreMana(equippedWeapon.manaOnHit * targets);
+        if (equippedWeapon == null || targets <= 0) return;
+        if (equippedWeapon.manaOnHit > 0f) RestoreMana(equippedWeapon.manaOnHit * targets);
+
+        // ถืออาวุธคู่: ตีโดนได้เลือดคืน % ของ Max HP ต่อเป้าหมาย
+        if (IsDualWielding && equippedWeapon.dualWieldLifeStealPercent > 0f && !IsDead)
+        {
+            int heal = Mathf.Max(1, Mathf.RoundToInt(MaxHp * equippedWeapon.dualWieldLifeStealPercent / 100f)) * targets;
+            Heal(heal);
+        }
+    }
+
+    // ---------- Dual Wield / Buffs ----------
+
+    // ถืออาวุธคู่: มือขวาและมือซ้าย (ช่องโล่) เป็นอาวุธที่ติ๊ก Dual Wield ทั้งคู่
+    public bool IsDualWielding => equippedWeapon != null && equippedWeapon.dualWield
+        && equippedShield != null && equippedShield.slot == EquipSlot.Weapon && equippedShield.dualWield;
+    public float AttackSpeedMultiplier => IsDualWielding ? 1f + equippedWeapon.dualWieldAttackSpeedBonus : 1f;
+
+    // ข้อความสถานะบัฟ (แสดงเหนือช่องสกิล)
+    public string BuffStatusText
+    {
+        get
+        {
+            string text = "";
+            if (IsDualWielding) text += $"Dual Wield  +{Mathf.RoundToInt(equippedWeapon.dualWieldAttackSpeedBonus * 100f)}% ATK SPD";
+            if (attackBuffAmount != 0)
+            {
+                if (text.Length > 0) text += "    ";
+                text += $"<color=#FF6060>{attackBuffName} +{attackBuffAmount} ATK  {Mathf.CeilToInt(attackBuffEndTime - Time.time)}s</color>";
+            }
+            return text;
+        }
+    }
+
+    // เพิ่ม ATK เป็น % ชั่วคราว (ใช้ซ้ำระหว่างบัฟ = รีเซ็ตเวลาและคำนวณใหม่)
+    public void ApplyAttackBuff(string buffName, float percent, float duration)
+    {
+        EndAttackBuff();
+        attackBuffAmount = Mathf.Max(1, Mathf.RoundToInt(attackPoints * percent));
+        attackPoints += attackBuffAmount;
+        attackBuffEndTime = Time.time + duration;
+        attackBuffName = buffName;
+        FloatingText.Spawn(transform.position + Vector3.up * (FeedbackHeight + 0.5f), $"{buffName.ToUpper()}! +{attackBuffAmount} ATK", new Color(1f, 0.3f, 0.25f), 5.5f, 1.4f);
+    }
+
+    private void EndAttackBuff()
+    {
+        if (attackBuffAmount == 0) return;
+        attackPoints -= attackBuffAmount;
+        attackBuffAmount = 0;
+    }
+
+    public bool CanSpendHealth(int amount) => !IsDead && Hp - amount >= 1;
+
+    // จ่ายเลือด (สกิลแลกเลือด) เลือดต้องเหลืออย่างน้อย 1
+    public bool TrySpendHealth(int amount)
+    {
+        if (!CanSpendHealth(amount))
+        {
+            FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "Not enough HP", new Color(1f, 0.4f, 0.4f), 4f, 0.9f);
+            return false;
+        }
+        Hp -= amount;
+        UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
+        FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "-" + amount, new Color(0.85f, 0.1f, 0.1f), 5f, 1f);
+        return true;
     }
 
     // ธนู: ยิงลูกธนู (ดาเมจ = ATK × Damage Multiplier ของอาวุธ)
     private void FireWeapon(EquipmentSO weapon, Vector3 aim)
+    {
+        if (weapon.fireDelay > 0f)
+        {
+            // รอให้ท่าง้างธนูถึงจังหวะปล่อย แล้วค่อยยิง (หันค้างทางเดิมระหว่างรอ)
+            facingLockUntil = Mathf.Max(facingLockUntil, Time.time + weapon.fireDelay + 0.1f);
+            CancelPendingShot();
+            pendingShotRoutine = StartCoroutine(DelayedShot(weapon, aim));
+            return;
+        }
+        SpawnArrow(weapon, aim);
+    }
+
+    private IEnumerator DelayedShot(EquipmentSO weapon, Vector3 aim)
+    {
+        yield return new WaitForSeconds(weapon.fireDelay);
+        pendingShotRoutine = null;
+        if (!IsDead && equippedWeapon == weapon) SpawnArrow(weapon, aim);
+    }
+
+    // ยกเลิกลูกที่กำลังง้าง (โดนตี, กลิ้ง, โดนสตั้น, ใช้สกิล)
+    private void CancelPendingShot()
+    {
+        if (pendingShotRoutine != null) StopCoroutine(pendingShotRoutine);
+        pendingShotRoutine = null;
+    }
+
+    private void SpawnArrow(EquipmentSO weapon, Vector3 aim)
     {
         int damage = Mathf.Max(1, Mathf.RoundToInt(AttackPoints * weapon.damageMultiplier));
         PlayerProjectile.Shape shape = PlayerProjectile.Shape.Arrow;
@@ -526,6 +632,12 @@ public class Player : Character, IAttackAnimationListener
         if (skill == null) return;
 
         if (GetSkillCooldownRemaining(slot) > 0f) return;
+        if (!skill.CanActivate(this))
+        {
+            string reason = skill.CannotActivateMessage;
+            if (!string.IsNullOrEmpty(reason)) FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, reason, new Color(1f, 0.4f, 0.4f), 4f, 0.9f);
+            return;
+        }
         if (!TrySpendMana(skill.manaCost)) return;
 
         skillReadyTime[skill] = Time.time + skill.cooldown;
@@ -578,6 +690,7 @@ public class Player : Character, IAttackAnimationListener
     private void EndAttack()
     {
         attackInProgress = false;
+        CancelPendingShot();
         if (hitboxes == null) return;
         foreach (AttackHitbox hitbox in hitboxes)
         {
@@ -805,15 +918,30 @@ public class Player : Character, IAttackAnimationListener
     public void Equip(EquipmentSO equipment)
     {
         if (equipment == null) return;
+        bool wasDualWielding = IsDualWielding;
 
-        if (equipment.slot == EquipSlot.Weapon)
+        // อาวุธคู่: มือขวาถืออาวุธ Dual Wield อยู่แล้ว และมือซ้ายยังไม่ใช่อาวุธ Dual Wield
+        //   → อาวุธ Dual Wield ชิ้นใหม่ไปอยู่มือซ้าย (โล่เดิมถอดเข้ากระเป๋า)
+        // (ถ้าถือคู่ครบสองมือแล้ว ชิ้นใหม่จะเปลี่ยนมือขวาตามปกติ)
+        bool offHandHasDualWeapon = equippedShield != null && equippedShield.slot == EquipSlot.Weapon && equippedShield.dualWield;
+        bool goesToOffHand = equipment.slot == EquipSlot.Weapon && equipment.dualWield
+            && equippedWeapon != null && equippedWeapon.dualWield && !offHandHasDualWeapon;
+
+        // เปลี่ยนมือขวาเป็นอาวุธที่ถือคู่ไม่ได้ (ดาบ/ธนู): อาวุธที่อยู่มือซ้ายถอดเข้ากระเป๋า
+        if (equipment.slot == EquipSlot.Weapon && !goesToOffHand && !equipment.dualWield
+            && equippedShield != null && equippedShield.slot == EquipSlot.Weapon)
+        {
+            UnequipShield();
+        }
+
+        if (equipment.slot == EquipSlot.Weapon && !goesToOffHand)
         {
             if (equippedWeapon != null)
             {
                 // ถอด bonus ของเดิมออกก่อน ป้องกันสวมทับแล้วค่าพลังบวกซ้อนกันไม่รู้จบ แล้วคืนของเดิมเข้ากระเป๋า
                 attackPoints -= equippedWeapon.bonusAttack;
                 defensePoints -= equippedWeapon.bonusDefense;
-                Inventory.Add(equippedWeapon, 1, true);
+                ReturnToInventory(equippedWeapon);
             }
             if (equippedWeaponModel != null)
             {
@@ -821,7 +949,8 @@ public class Player : Character, IAttackAnimationListener
             }
 
             equippedWeapon = equipment;
-            equippedWeaponModel = SpawnModel(equipment.modelPrefab, weaponSocket);
+            Transform socket = equipment.holdInLeftHand ? (leftHandWeaponSocket != null ? leftHandWeaponSocket : shieldSocket) : weaponSocket;
+            equippedWeaponModel = SpawnModel(equipment, socket);
         }
         else
         {
@@ -829,7 +958,7 @@ public class Player : Character, IAttackAnimationListener
             {
                 attackPoints -= equippedShield.bonusAttack;
                 defensePoints -= equippedShield.bonusDefense;
-                Inventory.Add(equippedShield, 1, true);
+                ReturnToInventory(equippedShield);
             }
             if (equippedShieldModel != null)
             {
@@ -837,21 +966,69 @@ public class Player : Character, IAttackAnimationListener
             }
 
             equippedShield = equipment;
-            equippedShieldModel = SpawnModel(equipment.modelPrefab, shieldSocket);
+            equippedShieldModel = SpawnModel(equipment, shieldSocket, equipment.slot == EquipSlot.Weapon);
         }
 
         attackPoints += equipment.bonusAttack;
         defensePoints += equipment.bonusDefense;
 
+        RefreshShieldVisibility();
+        if (IsDualWielding && !wasDualWielding)
+        {
+            FloatingText.Spawn(transform.position + Vector3.up * (FeedbackHeight + 0.5f), "DUAL WIELD!", new Color(1f, 0.75f, 0.3f), 5f, 1.2f);
+        }
         Debug.Log($"{IdentityName} equipped {equipment.itemName} (+{equipment.bonusAttack} ATK, +{equipment.bonusDefense} DEF).");
     }
 
-    private GameObject SpawnModel(GameObject modelPrefab, Transform socket)
+    private void UnequipWeapon()
     {
+        if (equippedWeapon == null) return;
+        attackPoints -= equippedWeapon.bonusAttack;
+        defensePoints -= equippedWeapon.bonusDefense;
+        ReturnToInventory(equippedWeapon);
+        if (equippedWeaponModel != null) Destroy(equippedWeaponModel);
+        equippedWeapon = null;
+        equippedWeaponModel = null;
+    }
+
+    private void UnequipShield()
+    {
+        if (equippedShield == null) return;
+        attackPoints -= equippedShield.bonusAttack;
+        defensePoints -= equippedShield.bonusDefense;
+        ReturnToInventory(equippedShield);
+        if (equippedShieldModel != null) Destroy(equippedShieldModel);
+        equippedShield = null;
+        equippedShieldModel = null;
+    }
+
+    // คืนของที่ถอดเข้ากระเป๋า ถ้ากระเป๋าเต็ม ตกพื้นหน้าตัวแทน (ไม่ให้ของหาย)
+    private void ReturnToInventory(EquipmentSO item)
+    {
+        if (item == null) return;
+        if (Inventory.Add(item, 1, true)) return;
+        Vector3 pos = transform.position + FlatForward() * 1.2f;
+        WorldItemDrop.Spawn(item, 1, pos, 0f);
+        FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "Inventory full - dropped " + item.itemName, new Color(1f, 0.6f, 0.4f), 4f, 1.4f);
+    }
+
+    // อาวุธถือมือซ้าย (ธนู): ซ่อนโมเดลโล่ไว้ก่อน (ค่า DEF ของโล่ยังได้อยู่) เปลี่ยนอาวุธแล้วโล่กลับมา
+    private void RefreshShieldVisibility()
+    {
+        if (equippedShieldModel == null) return;
+        bool leftHandBusy = equippedWeapon != null && equippedWeapon.holdInLeftHand;
+        equippedShieldModel.SetActive(!leftHandBusy);
+    }
+
+    private GameObject SpawnModel(EquipmentSO equipment, Transform socket, bool offHandWeapon = false)
+    {
+        GameObject modelPrefab = equipment != null ? equipment.modelPrefab : null;
         if (modelPrefab == null || socket == null) return null;
 
         GameObject model = Instantiate(modelPrefab, socket);
-        model.transform.SetLocalPositionAndRotation(Vector3.zero, modelPrefab.transform.localRotation);
+        Vector3 rotation = offHandWeapon ? equipment.offHandRotationOffset : equipment.modelRotationOffset;
+        model.transform.SetLocalPositionAndRotation(equipment.modelPositionOffset,
+            modelPrefab.transform.localRotation * Quaternion.Euler(rotation));
         return model;
     }
 
@@ -889,6 +1066,7 @@ public class Player : Character, IAttackAnimationListener
         Debug.Log($"{IdentityName} has died.");
         EndAttack();
         CancelSkill();
+        EndAttackBuff();
         this.enabled = false;
         GameManager.Instance?.OnPlayerDeath();
     }
@@ -933,6 +1111,7 @@ public class Player : Character, IAttackAnimationListener
         EndAttack();
         EndStun();
         CancelSkill();
+        EndAttackBuff();
         mana = maxMana;
 
         animator.SetBool("isDead", false);
