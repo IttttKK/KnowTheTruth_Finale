@@ -102,6 +102,9 @@ MonoBehaviour:
   debugStateName: 
   healthBarWidth: 1.2
   healthBarHeight: 2.2
+  respawn: 1
+  respawnDelay: 30
+  corpseDuration: 3
   lostSightBehavior: 0
   patrolPoints: []
   projectilePrefab: {fileID: 0}
@@ -373,6 +376,9 @@ MonoBehaviour:
   debugStateName: 
   healthBarWidth: 1.2
   healthBarHeight: 2.2
+  respawn: 1
+  respawnDelay: 10
+  corpseDuration: 3
   lostSightBehavior: 0
   patrolPoints: []
   projectilePrefab: {fileID: 0}

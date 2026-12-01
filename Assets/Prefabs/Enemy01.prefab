@@ -86,7 +86,24 @@ MonoBehaviour:
   rangeHysteresis: 1.2
   turnSpeed: 10
   ignoreHeight: 0
-  lostSightBehavior: 1
+  attackWindup: 0.5
+  interruptible: 1
+  knockbackResistance: 0
+  knockbackDecay: 25
+  stunDuration: 0.25
+  armorStartProgress: 0.5
+  staggerImmunity: 0.8
+  speedParameter: 
+  useAnimationHitbox: 0
+  maxAttackAnimationTime: 1.5
+  debugAI: 0
+  debugStateName: 
+  healthBarWidth: 1.2
+  healthBarHeight: 2.2
+  respawn: 1
+  respawnDelay: 30
+  corpseDuration: 3
+  lostSightBehavior: 0
   patrolPoints:
   - {fileID: 0}
   - {fileID: 0}

@@ -35,6 +35,7 @@ public class SaveData
 
     public string weaponId;
     public string shieldId;
+    public List<string> armorIds = new List<string>(); // เกราะ หัว/ตัว/เท้า ที่สวมอยู่
     public List<ItemSave> inventory = new List<ItemSave>();
     public List<QuestSave> quests = new List<QuestSave>();
     public List<string> unlockedDoors = new List<string>(); // ประตูล็อคที่ปลดแล้ว (LockedDoor)

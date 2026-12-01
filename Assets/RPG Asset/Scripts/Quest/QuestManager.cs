@@ -24,6 +24,7 @@ public class QuestManager : MonoBehaviour
 
     private readonly List<QuestProgress> quests = new List<QuestProgress>();
     private Player player;
+    private bool completing; // กันวนซ้ำ: ให้รางวัลแล้วกระเป๋าเปลี่ยน → เช็คซ้ำ
 
     public event System.Action Changed;
 
@@ -50,13 +51,13 @@ public class QuestManager : MonoBehaviour
     private void Start()
     {
         player = FindFirstObjectByType<Player>();
-        if (player != null) player.Inventory.Changed += RefreshHud;
+        if (player != null) player.Inventory.Changed += OnInventoryChanged;
         RefreshHud();
     }
 
     private void OnDestroy()
     {
-        if (player != null) player.Inventory.Changed -= RefreshHud;
+        if (player != null) player.Inventory.Changed -= OnInventoryChanged;
         if (Instance == this) Instance = null;
     }
 
@@ -109,6 +110,7 @@ public class QuestManager : MonoBehaviour
         AudioManager.Play(Sfx.QuestAccepted);
         Popup("Quest accepted", new Color(1f, 0.9f, 0.4f));
         NotifyChanged();
+        CheckAutoComplete(); // ภารกิจเก็บของที่มีของครบอยู่แล้ว: เสร็จทันที
         return true;
     }
 
@@ -125,16 +127,50 @@ public class QuestManager : MonoBehaviour
             if (progress.killCount >= quest.requiredAmount) continue;
 
             progress.killCount++;
-            if (progress.killCount >= quest.requiredAmount)
+            if (progress.killCount >= quest.requiredAmount && !quest.autoComplete)
             {
                 AudioManager.Play(Sfx.QuestComplete);
                 Popup("Quest ready to turn in!", new Color(0.5f, 1f, 0.6f));
             }
         }
         NotifyChanged();
+        CheckAutoComplete();
     }
 
+    // กระเป๋าเปลี่ยน (เก็บของได้): อัปเดตมุมจอ + เช็คภารกิจเก็บของที่ครบแล้ว
+    private void OnInventoryChanged()
+    {
+        RefreshHud();
+        CheckAutoComplete();
+    }
+
+    // ภารกิจที่เปิด Auto Complete และทำครบแล้ว: ให้รางวัลทันที
+    private void CheckAutoComplete()
+    {
+        if (completing) return;
+        completing = true;
+        try
+        {
+            foreach (QuestProgress progress in new List<QuestProgress>(quests))
+            {
+                if (progress.turnedIn || !progress.quest.autoComplete) continue;
+                if (GetState(progress.quest) == QuestState.ReadyToTurnIn) Complete(progress.quest, true);
+            }
+        }
+        finally
+        {
+            completing = false;
+        }
+    }
+
+    // ส่งภารกิจที่ NPC (ภารกิจที่ปิด Auto Complete)
     public bool TurnIn(QuestSO quest)
+    {
+        return Complete(quest, false);
+    }
+
+    // dropIfFull = กระเป๋าเต็มแล้วทิ้งไอเทมรางวัลไว้ที่พื้น (ใช้กับ Auto Complete) / ไม่ทิ้ง = ไม่ให้ส่งจนกว่าจะมีที่ว่าง
+    private bool Complete(QuestSO quest, bool dropIfFull)
     {
         if (GetState(quest) != QuestState.ReadyToTurnIn) return false;
 
@@ -142,11 +178,14 @@ public class QuestManager : MonoBehaviour
         if (p == null) return false;
 
         // ต้องมีที่ว่างรับของรางวัลก่อนจะหักของ ไม่งั้นของหาย
-        if (quest.rewardItem != null && !p.Inventory.CanAdd(quest.rewardItem))
+        bool roomForReward = quest.rewardItem == null || p.Inventory.CanAdd(quest.rewardItem);
+        if (!roomForReward && !dropIfFull)
         {
             Popup("Inventory full", new Color(1f, 0.5f, 0.4f));
             return false;
         }
+
+        Find(quest).turnedIn = true; // ตั้งก่อนแตะกระเป๋า กันถูกส่งซ้ำตอนกระเป๋าเปลี่ยน
 
         if (quest.type == QuestType.CollectItem && quest.targetItem != null)
         {
@@ -155,13 +194,41 @@ public class QuestManager : MonoBehaviour
 
         if (quest.rewardGold > 0) GameManager.Instance?.AddGold(quest.rewardGold);
         if (quest.rewardExp > 0) GameManager.Instance?.GainExperience(quest.rewardExp);
-        if (quest.rewardItem != null) p.Inventory.Add(quest.rewardItem);
+        if (quest.rewardItem != null && !p.Inventory.Add(quest.rewardItem, 1, true))
+        {
+            Vector3 forward = p.transform.forward;
+            forward.y = 0f;
+            WorldItemDrop.Spawn(quest.rewardItem, 1, p.transform.position + forward.normalized * 1.2f, 0f);
+        }
 
-        Find(quest).turnedIn = true;
         AudioManager.Play(Sfx.QuestComplete);
-        Popup("Quest complete!", new Color(1f, 0.9f, 0.4f));
+        Popup($"Quest complete: {quest.questTitle}", new Color(1f, 0.9f, 0.4f));
+        PopupLater(RewardSummary(quest, roomForReward), new Color(0.6f, 1f, 0.6f));
         NotifyChanged();
         return true;
+    }
+
+    private static string RewardSummary(QuestSO quest, bool itemInBag)
+    {
+        List<string> parts = new List<string>();
+        if (quest.rewardGold > 0) parts.Add($"+{quest.rewardGold} Gold");
+        if (quest.rewardExp > 0) parts.Add($"+{quest.rewardExp} EXP");
+        if (quest.rewardItem != null) parts.Add(itemInBag ? $"+{quest.rewardItem.itemName}" : $"{quest.rewardItem.itemName} (dropped - bag full)");
+        return string.Join("   ", parts);
+    }
+
+    // ข้อความรางวัลขึ้นต่อจากข้อความ Quest complete (ไม่ทับกัน)
+    private void PopupLater(string text, Color color)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        StartCoroutine(PopupRoutine(text, color));
+    }
+
+    private System.Collections.IEnumerator PopupRoutine(string text, Color color)
+    {
+        yield return new WaitForSeconds(0.45f);
+        Player p = GetPlayer();
+        if (p != null) FloatingText.Spawn(p.transform.position + Vector3.up * 2.6f, text, color, 4.5f, 1.8f);
     }
 
     private void Popup(string text, Color color)
@@ -197,6 +264,7 @@ public class QuestManager : MonoBehaviour
             }
         }
         NotifyChanged();
+        CheckAutoComplete();
     }
 
     // ---------- HUD ----------

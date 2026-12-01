@@ -109,7 +109,7 @@ public class SkillBarUI : MonoBehaviour
             slot.costText.text = hasSkill && skill.manaCost > 0 ? skill.manaCost + " MP" : "";
 
             float remaining = hasSkill ? player.GetSkillCooldownRemaining(i) : 0f;
-            float total = hasSkill ? Mathf.Max(0.01f, skill.cooldown) : 1f;
+            float total = hasSkill ? Mathf.Max(0.01f, player.GetSkillCooldownDuration(skill)) : 1f;
             slot.cooldownOverlay.fillAmount = remaining > 0f ? remaining / total : 0f;
             slot.cooldownText.text = remaining > 0f ? Mathf.CeilToInt(remaining).ToString() : "";
 

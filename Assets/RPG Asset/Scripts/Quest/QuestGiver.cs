@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // NPC ให้ภารกิจ: วางบน NPC ที่มี Collider และอยู่บน interactableLayer ผู้เล่นกด E เพื่อคุย
-// ขั้นตอน: รับภารกิจ → (ทำภารกิจ) → กลับมาคุยอีกครั้งเพื่อรับรางวัล
+// ขั้นตอน: รับภารกิจ → (ทำภารกิจ) → ภารกิจเปิด Auto Complete: ได้รางวัลทันทีที่ทำครบ / ปิด: กลับมาคุยอีกครั้งเพื่อรับรางวัล
 public class QuestGiver : Identity, IInteractable, IInteractPrompt
 {
     [SerializeField] private QuestSO quest;
@@ -48,7 +48,8 @@ public class QuestGiver : Identity, IInteractable, IInteractPrompt
 
             case QuestState.InProgress:
                 DialogUI.Show(npcName,
-                    $"<b>{quest.questTitle}</b>\n\nProgress: {current}/{quest.requiredAmount}\n\nCome back when you're done.",
+                    $"<b>{quest.questTitle}</b>\n\nProgress: {current}/{quest.requiredAmount}\n\n" +
+                    (quest.autoComplete ? "Your reward will be given as soon as you finish." : "Come back when you're done."),
                     ("OK", null));
                 break;
 
@@ -59,7 +60,7 @@ public class QuestGiver : Identity, IInteractable, IInteractPrompt
                 break;
 
             default: // Completed
-                DialogUI.Show(npcName, "Thank you again, adventurer.", ("OK", null));
+                DialogUI.Show(npcName, quest.autoComplete ? quest.completeText : "Thank you again, adventurer.", ("OK", null));
                 break;
         }
     }

@@ -170,6 +170,7 @@ public class ShopUI : MonoBehaviour
             ShopEntry captured = entry;
             int price = entry.Price;
             string description = string.IsNullOrEmpty(entry.item.description) ? "" : entry.item.description.Replace("\n", " ");
+            if (entry.item is ArmorSO armor) description = $"<color=#9CF>[{armor.slot}] {armor.StatsText("  ")}</color>";
             string label = $"{entry.item.itemName}    <color=#FFD54A>{price} G</color>\n<size=60%>{description}</size>";
 
             Button button = RuntimeUI.CreateItemButton(listContent, label, entry.item.icon, () => Buy(captured), 84f, 28f);

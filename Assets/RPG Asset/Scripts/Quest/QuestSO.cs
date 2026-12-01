@@ -19,6 +19,10 @@ public class QuestSO : ScriptableObject
     public ItemSO targetItem;
     [Min(1)] public int requiredAmount = 3;
 
+    [Header("Completion")]
+    [Tooltip("เปิด = ทำครบเมื่อไหร่ได้รางวัลทันที ไม่ต้องกลับไปหา NPC (กระเป๋าเต็ม = ไอเทมรางวัลตกที่พื้นข้างตัว)\nปิด = ต้องกลับไปคุยกับ NPC เพื่อส่งภารกิจ")]
+    public bool autoComplete = true;
+
     [Header("Rewards")]
     public int rewardGold = 50;
     public int rewardExp = 100;

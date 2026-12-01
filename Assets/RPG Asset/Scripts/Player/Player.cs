@@ -533,7 +533,7 @@ public class Player : Character, IAttackAnimationListener
     // ถืออาวุธคู่: มือขวาและมือซ้าย (ช่องโล่) เป็นอาวุธที่ติ๊ก Dual Wield ทั้งคู่
     public bool IsDualWielding => equippedWeapon != null && equippedWeapon.dualWield
         && equippedShield != null && equippedShield.slot == EquipSlot.Weapon && equippedShield.dualWield;
-    public float AttackSpeedMultiplier => IsDualWielding ? 1f + equippedWeapon.dualWieldAttackSpeedBonus : 1f;
+    public float AttackSpeedMultiplier => (IsDualWielding ? 1f + equippedWeapon.dualWieldAttackSpeedBonus : 1f) + ArmorAttackSpeedBonus;
 
     // ข้อความสถานะบัฟ (แสดงเหนือช่องสกิล)
     public string BuffStatusText
@@ -588,20 +588,21 @@ public class Player : Character, IAttackAnimationListener
     // ธนู: ยิงลูกธนู (ดาเมจ = ATK × Damage Multiplier ของอาวุธ)
     private void FireWeapon(EquipmentSO weapon, Vector3 aim)
     {
-        if (weapon.fireDelay > 0f)
+        float delay = weapon.fireDelay / Mathf.Max(0.1f, AttackSpeedMultiplier); // ตีเร็วขึ้น = ปล่อยลูกเร็วขึ้นด้วย
+        if (delay > 0f)
         {
             // รอให้ท่าง้างธนูถึงจังหวะปล่อย แล้วค่อยยิง (หันค้างทางเดิมระหว่างรอ)
-            facingLockUntil = Mathf.Max(facingLockUntil, Time.time + weapon.fireDelay + 0.1f);
+            facingLockUntil = Mathf.Max(facingLockUntil, Time.time + delay + 0.1f);
             CancelPendingShot();
-            pendingShotRoutine = StartCoroutine(DelayedShot(weapon, aim));
+            pendingShotRoutine = StartCoroutine(DelayedShot(weapon, aim, delay));
             return;
         }
         SpawnArrow(weapon, aim);
     }
 
-    private IEnumerator DelayedShot(EquipmentSO weapon, Vector3 aim)
+    private IEnumerator DelayedShot(EquipmentSO weapon, Vector3 aim, float delay)
     {
-        yield return new WaitForSeconds(weapon.fireDelay);
+        yield return new WaitForSeconds(delay);
         pendingShotRoutine = null;
         if (!IsDead && equippedWeapon == weapon) SpawnArrow(weapon, aim);
     }
@@ -662,7 +663,7 @@ public class Player : Character, IAttackAnimationListener
 
     private void RegenMana()
     {
-        if (mana < maxMana) mana = Mathf.Min(maxMana, mana + manaRegenPerSecond * Time.deltaTime);
+        if (mana < maxMana) mana = Mathf.Min(maxMana, mana + ManaRegenPerSecond * Time.deltaTime);
     }
 
     public bool TrySpendMana(int amount)
@@ -701,6 +702,12 @@ public class Player : Character, IAttackAnimationListener
         return skills != null && slot >= 0 && slot < skills.Length ? skills[slot] : null;
     }
 
+    // คูลดาวน์จริงหลังหัก Cooldown Reduction จากเกราะ
+    public float GetSkillCooldownDuration(SkillSO skill)
+    {
+        return skill == null ? 0f : skill.cooldown * (1f - CooldownReduction);
+    }
+
     public float GetSkillCooldownRemaining(int slot)
     {
         SkillSO skill = GetSkill(slot);
@@ -722,7 +729,7 @@ public class Player : Character, IAttackAnimationListener
         }
         if (!TrySpendMana(skill.manaCost)) return;
 
-        skillReadyTime[skill] = Time.time + skill.cooldown;
+        skillReadyTime[skill] = Time.time + GetSkillCooldownDuration(skill);
         EndAttack(); // สกิลตัดท่าตีปกติได้
 
         Vector3 aim = GetAimDirection();
@@ -1148,13 +1155,105 @@ public class Player : Character, IAttackAnimationListener
     }
 
     // คืนของที่ถอดเข้ากระเป๋า ถ้ากระเป๋าเต็ม ตกพื้นหน้าตัวแทน (ไม่ให้ของหาย)
-    private void ReturnToInventory(EquipmentSO item)
+    private void ReturnToInventory(ItemSO item)
     {
         if (item == null) return;
         if (Inventory.Add(item, 1, true)) return;
         Vector3 pos = transform.position + FlatForward() * 1.2f;
         WorldItemDrop.Spawn(item, 1, pos, 0f);
         FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "Inventory full - dropped " + item.itemName, new Color(1f, 0.6f, 0.4f), 4f, 1.4f);
+    }
+
+    // ---------- เกราะ (หัว / ตัว / เท้า): เพิ่มค่าพลังอย่างเดียว ไม่มีโมเดลบนตัว ----------
+
+    private readonly Dictionary<ArmorSlot, ArmorSO> equippedArmor = new Dictionary<ArmorSlot, ArmorSO>();
+
+    public ArmorSO GetArmor(ArmorSlot slot) => equippedArmor.TryGetValue(slot, out ArmorSO armor) ? armor : null;
+    public IEnumerable<ArmorSO> EquippedArmor => equippedArmor.Values;
+
+    public float ArmorAttackSpeedBonus
+    {
+        get
+        {
+            float total = 0f;
+            foreach (ArmorSO a in equippedArmor.Values) if (a != null) total += a.attackSpeedBonus;
+            return total;
+        }
+    }
+
+    // ลดคูลดาวน์สกิล รวมทุกชิ้นได้สูงสุด 60%
+    public float CooldownReduction
+    {
+        get
+        {
+            float total = 0f;
+            foreach (ArmorSO a in equippedArmor.Values) if (a != null) total += a.cooldownReduction;
+            return Mathf.Clamp(total, 0f, 0.6f);
+        }
+    }
+
+    public float ArmorManaRegenBonus
+    {
+        get
+        {
+            float total = 0f;
+            foreach (ArmorSO a in equippedArmor.Values) if (a != null) total += a.manaRegenBonus;
+            return total;
+        }
+    }
+
+    public float ManaRegenPerSecond => manaRegenPerSecond + ArmorManaRegenBonus;
+
+    // สวมเกราะ: ช่องเดียวกันมีของเดิม → ถอดของเดิมคืนกระเป๋า (เต็ม = ตกพื้น)
+    public void EquipArmor(ArmorSO armor)
+    {
+        if (armor == null) return;
+
+        ArmorSO old = GetArmor(armor.slot);
+        if (old != null)
+        {
+            RemoveArmorStats(old);
+            equippedArmor.Remove(armor.slot);
+            ReturnToInventory(old);
+        }
+
+        equippedArmor[armor.slot] = armor;
+        AddArmorStats(armor);
+        Debug.Log($"{IdentityName} equipped {armor.itemName} ({armor.slot}): {armor.StatsText(", ")}");
+    }
+
+    public bool UnequipArmor(ArmorSlot slot)
+    {
+        ArmorSO armor = GetArmor(slot);
+        if (armor == null) return false;
+        if (!Inventory.CanAdd(armor))
+        {
+            FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "Inventory full", new Color(1f, 0.5f, 0.4f), 4.5f, 1.1f);
+            return false;
+        }
+
+        RemoveArmorStats(armor);
+        equippedArmor.Remove(slot);
+        ReturnToInventory(armor);
+        FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "- " + armor.itemName, new Color(0.8f, 0.8f, 0.85f), 4f, 1f);
+        return true;
+    }
+
+    private void AddArmorStats(ArmorSO armor)
+    {
+        maxHp += armor.bonusMaxHp;
+        attackPoints += armor.bonusAttack;
+        defensePoints += armor.bonusDefense;
+        UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
+    }
+
+    private void RemoveArmorStats(ArmorSO armor)
+    {
+        maxHp -= armor.bonusMaxHp;
+        attackPoints -= armor.bonusAttack;
+        defensePoints -= armor.bonusDefense;
+        Hp = Mathf.Min(Hp, MaxHp); // เลือดเกิน Max HP ใหม่ → ตัดลงให้พอดี
+        UIManager.Instance?.UpdateHealthUI(Hp, MaxHp);
     }
 
     // อนิเมชันตามอาวุธ:

@@ -245,6 +245,10 @@ public class GameManager : MonoBehaviour
         data.checkpointZ = checkPoint.z;
         data.weaponId = player.EquippedWeapon != null ? player.EquippedWeapon.name : "";
         data.shieldId = player.EquippedShield != null ? player.EquippedShield.name : "";
+        foreach (ArmorSO armor in player.EquippedArmor)
+        {
+            if (armor != null) data.armorIds.Add(armor.name);
+        }
         data.savedAt = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm");
 
         foreach (InventorySlot slot in player.Inventory.Slots)
@@ -291,6 +295,14 @@ public class GameManager : MonoBehaviour
                 EquipmentSO shield = database.FindItem(data.shieldId) as EquipmentSO;
                 if (weapon != null) player.Equip(weapon);
                 if (shield != null) player.Equip(shield);
+                if (data.armorIds != null)
+                {
+                    foreach (string armorId in data.armorIds)
+                    {
+                        ArmorSO armor = database.FindItem(armorId) as ArmorSO;
+                        if (armor != null) player.EquipArmor(armor);
+                    }
+                }
 
                 player.Inventory.Clear();
                 foreach (ItemSave saved in data.inventory)

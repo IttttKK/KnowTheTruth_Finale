@@ -17,6 +17,7 @@ public class InventoryUI : MonoBehaviour
     private TMP_Text statsText;
     private Button unequipWeaponButton;
     private Button unequipOffHandButton;
+    private readonly System.Collections.Generic.Dictionary<ArmorSlot, Button> armorButtons = new System.Collections.Generic.Dictionary<ArmorSlot, Button>();
     private Button actionButton;
     private Button dropButton;
     private Button dropAllButton;
@@ -46,7 +47,7 @@ public class InventoryUI : MonoBehaviour
         Button close = RuntimeUI.CreateButton(closeArea, "Close", Close, 40f, 24f);
         RuntimeUI.Stretch(close.GetComponent<RectTransform>());
 
-        gridArea = RuntimeUI.CreateRect(panel, "Grid", new Vector2(0.02f, 0.2f), new Vector2(0.62f, 0.88f));
+        gridArea = RuntimeUI.CreateRect(panel, "Grid", new Vector2(0.02f, 0.33f), new Vector2(0.62f, 0.88f));
         RuntimeUI.AddGridLayout(gridArea, UISkin.InventoryCellSize, 10f, UISkin.InventoryColumns);
 
         RectTransform detail = RuntimeUI.CreateRect(panel, "Detail", new Vector2(0.64f, 0.2f), new Vector2(0.98f, 0.88f));
@@ -63,8 +64,20 @@ public class InventoryUI : MonoBehaviour
         dropButton = RuntimeUI.CreateButton(dropRow, "Drop", OnDropClicked, 48f, 22f);
         dropAllButton = RuntimeUI.CreateButton(dropRow, "Drop All", OnDropAllClicked, 48f, 22f);
 
-        RectTransform statsArea = RuntimeUI.CreateRect(panel, "Stats", new Vector2(0.02f, 0.02f), new Vector2(0.7f, 0.18f));
-        statsText = RuntimeUI.CreateFilledText(statsArea, "", 24, TextAlignmentOptions.Left);
+        // ช่องเกราะ หัว / ตัว / เท้า (คลิกช่องที่ใส่อยู่ = ถอด)
+        RectTransform armorRow = RuntimeUI.CreateRect(panel, "ArmorSlots", new Vector2(0.02f, 0.21f), new Vector2(0.62f, 0.315f));
+        RuntimeUI.AddHorizontalLayout(armorRow, 10f, 0f);
+        foreach (ArmorSlot slot in System.Enum.GetValues(typeof(ArmorSlot)))
+        {
+            ArmorSlot captured = slot;
+            armorButtons[slot] = RuntimeUI.CreateItemButton(armorRow, "", null, () => OnArmorSlotClicked(captured), 60f, 18f, true, false);
+        }
+
+        RectTransform statsArea = RuntimeUI.CreateRect(panel, "Stats", new Vector2(0.02f, 0.02f), new Vector2(0.7f, 0.19f));
+        statsText = RuntimeUI.CreateFilledText(statsArea, "", 21, TextAlignmentOptions.Left);
+        statsText.enableAutoSizing = true;
+        statsText.fontSizeMin = 14f;
+        statsText.fontSizeMax = 21f;
 
         // ปุ่มถอดอุปกรณ์ (ขวาล่าง)
         RectTransform unequipArea = RuntimeUI.CreateRect(panel, "Unequip", new Vector2(0.72f, 0.03f), new Vector2(0.98f, 0.17f));
@@ -135,6 +148,13 @@ public class InventoryUI : MonoBehaviour
     {
         if (player == null) return;
         player.UnequipOffHand();
+        Refresh();
+    }
+
+    private void OnArmorSlotClicked(ArmorSlot slot)
+    {
+        if (player == null) return;
+        player.UnequipArmor(slot);
         Refresh();
     }
 
@@ -218,7 +238,14 @@ public class InventoryUI : MonoBehaviour
             string extra = "";
             EquipmentSO equipment = selected as EquipmentSO;
             PotionSO potion = selected as PotionSO;
-            if (equipment != null)
+            ArmorSO armorItem = selected as ArmorSO;
+            if (armorItem != null)
+            {
+                extra = $"\n\n<color=#FFD54A>Armor - {armorItem.slot}</color>\n<color=#9CF>{armorItem.StatsText("\n")}</color>";
+                ArmorSO current = player.GetArmor(armorItem.slot);
+                if (current != null) extra += $"\n<color=#9AA>Replaces: {current.itemName}</color>";
+            }
+            else if (equipment != null)
             {
                 extra = $"\n\n<color=#FFD54A>{equipment.slot}   +{equipment.bonusAttack} ATK   +{equipment.bonusDefense} DEF</color>";
                 if (equipment.slot == EquipSlot.Weapon)
@@ -240,7 +267,7 @@ public class InventoryUI : MonoBehaviour
             }
 
             detailText.text = $"<size=34><b>{selected.itemName}</b></size>\n\n{selected.description}{extra}\n\n<color=#9AA>Value: {selected.value} G</color>";
-            RuntimeUI.SetButtonLabel(actionButton, equipment != null ? "Equip" : "Use");
+            RuntimeUI.SetButtonLabel(actionButton, equipment != null || armorItem != null ? "Equip" : "Use");
             actionButton.interactable = selected.CanUse(player);
 
             int owned = inventory.Count(selected);
@@ -259,7 +286,27 @@ public class InventoryUI : MonoBehaviour
         unequipWeaponButton.interactable = player.EquippedWeapon != null;
         unequipOffHandButton.interactable = player.EquippedShield != null;
 
+        // ช่องเกราะ
+        foreach (var pair in armorButtons)
+        {
+            ArmorSO worn = player.GetArmor(pair.Key);
+            string label = worn != null
+                ? $"<size=75%><color=#9AA>{pair.Key}</color></size>\n{worn.itemName}"
+                : $"<size=75%><color=#9AA>{pair.Key}</color></size>\n<color=#666>empty</color>";
+            RuntimeUI.SetButtonLabel(pair.Value, label);
+            pair.Value.interactable = worn != null;
+        }
+
+        string bonusText = "";
+        int atkSpd = Mathf.RoundToInt((player.AttackSpeedMultiplier - 1f) * 100f);
+        int cdr = Mathf.RoundToInt(player.CooldownReduction * 100f);
+        if (atkSpd != 0 || cdr != 0 || player.ArmorManaRegenBonus > 0f)
+        {
+            bonusText = $"\n<color=#9CF>ATK SPD +{atkSpd}%    Cooldown -{cdr}%    MP Regen {player.ManaRegenPerSecond:0.#}/s</color>";
+        }
+
         statsText.text = $"{levelText}HP {player.Hp}/{player.MaxHp}    ATK {player.AttackPoints}    DEF {player.DefensePoints}{goldText}\n" +
-                         $"Weapon: {weapon}    Off-hand: {shield}{(player.IsDualWielding ? "  <color=#FC8>(Dual Wield)</color>" : "")}";
+                         $"Weapon: {weapon}    Off-hand: {shield}{(player.IsDualWielding ? "  <color=#FC8>(Dual Wield)</color>" : "")}" +
+                         bonusText;
     }
 }
