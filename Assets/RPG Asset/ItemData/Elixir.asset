@@ -14,6 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   itemName: RedPotion
   icon: {fileID: 994223573, guid: 132358e9bf26b60458b731bf001e31db, type: 3}
-  description: Restore HP 99999
+  description: Restore HP 100%
   value: 10
-  healPercent: 25
+  healPercent: 100

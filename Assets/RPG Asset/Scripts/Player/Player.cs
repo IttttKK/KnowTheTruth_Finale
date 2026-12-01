@@ -158,6 +158,26 @@ public class Player : Character, IAttackAnimationListener
     private Coroutine pendingShotRoutine;
     private bool hasAttackSpeedParam;
 
+    [Header("Dual Wield — ฟันซ้าย/ขวาสลับกัน")]
+    [Tooltip("Trigger ท่าฟันมือซ้าย (ใน Animator เป็นท่าฟันเดิมแบบ Mirror)")]
+    [SerializeField] private string dualWieldLeftTrigger = "AttackLeft";
+    [Tooltip("หยุดตีนานเกินเวลานี้ (วินาที) คอมโบเริ่มใหม่จากมือขวา")]
+    [SerializeField] private float dualComboResetTime = 1.2f;
+    private bool nextSwingLeft;
+    private float lastSwingTime = -10f;
+
+    [Header("Unarmed — มือเปล่า (ไม่มีอาวุธ): ต่อยซ้าย/ขวาสลับ ไม่มีสกิล")]
+    [SerializeField] private string punchRightTrigger = "PunchRight";
+    [SerializeField] private string punchLeftTrigger = "PunchLeft";
+    [Tooltip("หมัดโดนหลังคลิกกี่วินาที (ให้ตรงกับท่าต่อย)")]
+    [SerializeField] private float punchHitDelay = 0.2f;
+    [Tooltip("ระยะต่อย (สั้นกว่าระยะฟันอาวุธ)")]
+    [SerializeField] private float punchRange = 1.4f;
+    private bool nextPunchLeft;
+    private float lastPunchTime = -10f;
+    private Coroutine punchRoutine;
+    private RuntimeAnimatorController baseAnimatorController; // Controller ตั้งต้น (ใช้ตอนอาวุธไม่มี Override)
+
     // บัฟเพิ่ม ATK ชั่วคราว (เช่น Blood Rage ของขวาน)
     private int attackBuffAmount;
     private float attackBuffEndTime;
@@ -178,6 +198,7 @@ public class Player : Character, IAttackAnimationListener
         animator = GetComponent<Animator>();
         hasDodgeTrigger = HasAnimatorParameter(dodgeTrigger);
         hasAttackSpeedParam = HasAnimatorParameter("AttackSpeed");
+        baseAnimatorController = animator != null ? animator.runtimeAnimatorController : null;
         resolvedRollSpeed = ResolveRollSpeed();
 
         stamina = maxStamina;
@@ -407,7 +428,7 @@ public class Player : Character, IAttackAnimationListener
         transform.rotation = Quaternion.LookRotation(aim);
         facingLockUntil = Time.time + aimLockDuration;
 
-        PlayActionTrigger(weapon != null ? weapon.attackTrigger : "Attack");
+        PlayActionTrigger(ranged ? weapon.attackTrigger : MeleeSwingTrigger(weapon));
 
         if (ranged)
         {
@@ -417,6 +438,14 @@ public class Player : Character, IAttackAnimationListener
 
         AudioManager.Play(Sfx.Swing);
 
+        // มือเปล่า: ต่อย (ท่าต่อยไม่มี Animation Event จึงตัดสินโดนด้วยวงหน้าตัวหลังหน่วงเวลาสั้นๆ)
+        if (weapon == null)
+        {
+            if (punchRoutine != null) StopCoroutine(punchRoutine);
+            punchRoutine = StartCoroutine(DelayedPunch(aim));
+            return;
+        }
+
         if (useAnimationHitbox && hitboxes != null && hitboxes.Length > 0)
         {
             attackInProgress = true;
@@ -424,9 +453,22 @@ public class Player : Character, IAttackAnimationListener
             return; // ดาเมจเกิดตอน Animation Event (HitStart..HitEnd) เปิด AttackHitbox
         }
 
+        ArcAttack(aim, attackRange);
+    }
+
+    private IEnumerator DelayedPunch(Vector3 aim)
+    {
+        if (punchHitDelay > 0f) yield return new WaitForSeconds(punchHitDelay);
+        punchRoutine = null;
+        if (!IsDead && !isStunned && equippedWeapon == null) ArcAttack(aim, punchRange);
+    }
+
+    // ตีเป็นวงพัดหน้าตัว (ใช้กับอาวุธระยะประชิดเมื่อไม่ได้ใช้ AttackHitbox และกับการต่อยมือเปล่า)
+    private void ArcAttack(Vector3 aim, float range)
+    {
         // ตีเป็นวงกว้าง: หาทุกอย่างในรัศมี แล้วกรองเฉพาะที่อยู่ในมุมหน้าตัว (ตีได้หลายเป้าหมายพร้อมกัน)
         Vector3 origin = transform.position + transform.up * 0.8f;
-        Collider[] colliders = Physics.OverlapSphere(origin, attackRange, attackLayers, QueryTriggerInteraction.Ignore);
+        Collider[] colliders = Physics.OverlapSphere(origin, range, attackLayers, QueryTriggerInteraction.Ignore);
 
         int hitCount = 0;
         hitTargets.Clear();
@@ -570,6 +612,35 @@ public class Player : Character, IAttackAnimationListener
         AudioManager.Play(Sfx.Shoot);
     }
 
+    // ท่าฟันปกติ: ถืออาวุธคู่ = สลับ ขวา → ซ้าย → ขวา ... (หยุดตีนานคอมโบเริ่มใหม่ที่มือขวา)
+    private string MeleeSwingTrigger(EquipmentSO weapon)
+    {
+        // มือเปล่า: ต่อยขวา/ซ้ายสลับกัน (ไม่มี parameter ต่อยใน Animator = ใช้ท่า Attack)
+        if (weapon == null)
+        {
+            if (!HasAnimatorParameter(punchRightTrigger)) return "Attack";
+            if (Time.time - lastPunchTime > dualComboResetTime) nextPunchLeft = false;
+            lastPunchTime = Time.time;
+            string punch = nextPunchLeft && HasAnimatorParameter(punchLeftTrigger) ? punchLeftTrigger : punchRightTrigger;
+            nextPunchLeft = !nextPunchLeft;
+            return punch;
+        }
+
+        string rightTrigger = weapon.attackTrigger;
+        if (!IsDualWielding || !HasAnimatorParameter(dualWieldLeftTrigger))
+        {
+            nextSwingLeft = false;
+            return rightTrigger;
+        }
+
+        if (Time.time - lastSwingTime > dualComboResetTime) nextSwingLeft = false;
+        lastSwingTime = Time.time;
+
+        string trigger = nextSwingLeft ? dualWieldLeftTrigger : rightTrigger;
+        nextSwingLeft = !nextSwingLeft;
+        return trigger;
+    }
+
     // เล่น Trigger ที่ตั้งไว้ ถ้า Animator ไม่มี parameter ชื่อนั้น ใช้ "Attack" แทน (เว้นว่าง = ไม่เล่น)
     private void PlayActionTrigger(string trigger)
     {
@@ -615,6 +686,7 @@ public class Player : Character, IAttackAnimationListener
     // สกิลในช่องนี้ของอาวุธที่ถืออยู่ (อาวุธไม่ได้ใส่สกิล = สกิลพื้นฐานตามประเภทอาวุธ)
     public SkillSO GetSkill(int slot)
     {
+        if (equippedWeapon == null) return null; // มือเปล่า: ไม่มีสกิล
         SkillSO[] skills = DefaultSkills.For(equippedWeapon);
         return skills != null && slot >= 0 && slot < skills.Length ? skills[slot] : null;
     }
@@ -691,6 +763,8 @@ public class Player : Character, IAttackAnimationListener
     {
         attackInProgress = false;
         CancelPendingShot();
+        if (punchRoutine != null) StopCoroutine(punchRoutine);
+        punchRoutine = null;
         if (hitboxes == null) return;
         foreach (AttackHitbox hitbox in hitboxes)
         {
@@ -973,11 +1047,72 @@ public class Player : Character, IAttackAnimationListener
         defensePoints += equipment.bonusDefense;
 
         RefreshShieldVisibility();
+        ApplyWeaponAnimations();
         if (IsDualWielding && !wasDualWielding)
         {
             FloatingText.Spawn(transform.position + Vector3.up * (FeedbackHeight + 0.5f), "DUAL WIELD!", new Color(1f, 0.75f, 0.3f), 5f, 1.2f);
         }
         Debug.Log($"{IdentityName} equipped {equipment.itemName} (+{equipment.bonusAttack} ATK, +{equipment.bonusDefense} DEF).");
+    }
+
+    // ---------- ถอดอุปกรณ์ (ปุ่มในหน้าต่างกระเป๋า) ----------
+
+    // ถอดอาวุธมือขวาเข้ากระเป๋า ถ้ามือซ้ายถืออาวุธคู่อยู่ จะย้ายอาวุธมือซ้ายมามือขวาแทน
+    public bool UnequipMainHand()
+    {
+        if (equippedWeapon == null) return false;
+        if (!Inventory.CanAdd(equippedWeapon))
+        {
+            FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "Inventory full", new Color(1f, 0.5f, 0.4f), 4.5f, 1.1f);
+            return false;
+        }
+
+        EquipmentSO offHandWeapon = equippedShield != null && equippedShield.slot == EquipSlot.Weapon ? equippedShield : null;
+        string removedName = equippedWeapon.itemName;
+        UnequipWeapon();
+
+        if (offHandWeapon != null)
+        {
+            DetachOffHand();       // เอาออกจากมือซ้ายโดยไม่คืนเข้ากระเป๋า
+            Equip(offHandWeapon);  // แล้วสวมที่มือขวาแทน
+        }
+
+        OnEquipmentRemoved(removedName);
+        return true;
+    }
+
+    // ถอดของมือซ้าย (โล่ หรืออาวุธคู่) เข้ากระเป๋า
+    public bool UnequipOffHand()
+    {
+        if (equippedShield == null) return false;
+        if (!Inventory.CanAdd(equippedShield))
+        {
+            FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "Inventory full", new Color(1f, 0.5f, 0.4f), 4.5f, 1.1f);
+            return false;
+        }
+
+        string removedName = equippedShield.itemName;
+        UnequipShield();
+        OnEquipmentRemoved(removedName);
+        return true;
+    }
+
+    private void OnEquipmentRemoved(string itemName)
+    {
+        EndAttack();
+        RefreshShieldVisibility();
+        ApplyWeaponAnimations();
+        FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "- " + itemName, new Color(0.8f, 0.8f, 0.85f), 4f, 1f);
+    }
+
+    private void DetachOffHand()
+    {
+        if (equippedShield == null) return;
+        attackPoints -= equippedShield.bonusAttack;
+        defensePoints -= equippedShield.bonusDefense;
+        if (equippedShieldModel != null) Destroy(equippedShieldModel);
+        equippedShield = null;
+        equippedShieldModel = null;
     }
 
     private void UnequipWeapon()
@@ -1010,6 +1145,27 @@ public class Player : Character, IAttackAnimationListener
         Vector3 pos = transform.position + FlatForward() * 1.2f;
         WorldItemDrop.Spawn(item, 1, pos, 0f);
         FloatingText.Spawn(transform.position + Vector3.up * FeedbackHeight, "Inventory full - dropped " + item.itemName, new Color(1f, 0.6f, 0.4f), 4f, 1.4f);
+    }
+
+    // อนิเมชันตามอาวุธ:
+    //  1) อาวุธมี Animator Override Controller → สลับคลิปทั้งชุด (ไม่มี = กลับไปใช้ Controller ตั้งต้น)
+    //  2) ส่งค่า Int "WeaponType" (0 Melee, 1 Bow, 2 MagicSword, 3 Axe, -1 มือเปล่า) และ Bool "DualWield" ให้ Animator ถ้ามี parameter
+    private void ApplyWeaponAnimations()
+    {
+        if (animator == null) return;
+
+        RuntimeAnimatorController target = equippedWeapon != null && equippedWeapon.animatorOverride != null
+            ? equippedWeapon.animatorOverride
+            : baseAnimatorController;
+        if (target != null && animator.runtimeAnimatorController != target)
+        {
+            animator.runtimeAnimatorController = target;
+            hasAttackSpeedParam = HasAnimatorParameter("AttackSpeed");
+            hasDodgeTrigger = HasAnimatorParameter(dodgeTrigger);
+        }
+
+        if (HasAnimatorParameter("WeaponType")) animator.SetInteger("WeaponType", equippedWeapon != null ? (int)equippedWeapon.weaponType : -1);
+        if (HasAnimatorParameter("DualWield")) animator.SetBool("DualWield", IsDualWielding);
     }
 
     // อาวุธถือมือซ้าย (ธนู): ซ่อนโมเดลโล่ไว้ก่อน (ค่า DEF ของโล่ยังได้อยู่) เปลี่ยนอาวุธแล้วโล่กลับมา

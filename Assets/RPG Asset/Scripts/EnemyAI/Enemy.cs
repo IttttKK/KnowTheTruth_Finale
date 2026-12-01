@@ -62,6 +62,13 @@ public class Enemy : Character, IAttackAnimationListener
     [SerializeField] private float healthBarWidth = 1.2f;
     [SerializeField] private float healthBarHeight = 2.2f;
 
+    [Header("Respawn — เกิดใหม่หลังตาย")]
+    [SerializeField] private bool respawn = true;
+    [Tooltip("ตายแล้วเกิดใหม่หลังกี่วินาที")]
+    [SerializeField, Min(0.5f)] private float respawnDelay = 10f;
+    [Tooltip("ศพ/ท่าตายค้างให้เห็นกี่วินาทีก่อนหายไป")]
+    [SerializeField, Min(0f)] private float corpseDuration = 3f;
+
     [Header("Lost Sight Behavior")]
     [SerializeField] private LostSightBehavior lostSightBehavior = LostSightBehavior.StandStill;
     [SerializeField] private Transform[] patrolPoints; // ใช้เฉพาะตอนเลือก Patrol
@@ -70,6 +77,8 @@ public class Enemy : Character, IAttackAnimationListener
     private Animator animator;
     private Player player;
     private Vector3 spawnPosition;
+    private Quaternion spawnRotation;
+    private float baseAgentSpeed;
     private EnemyState currentState;
     private bool speedParameterValid;
     private AttackHitbox[] hitboxes;
@@ -141,6 +150,8 @@ public class Enemy : Character, IAttackAnimationListener
         agent = GetComponent<NavMeshAgent>();
         animator = GetComponentInChildren<Animator>();
         spawnPosition = transform.position;
+        spawnRotation = transform.rotation;
+        baseAgentSpeed = agent != null ? agent.speed : 0f;
         ValidateAnimator();
 
         hitboxes = GetComponentsInChildren<AttackHitbox>(true);
@@ -616,7 +627,61 @@ public class Enemy : Character, IAttackAnimationListener
         {
             collider.enabled = false;
         }
-        Destroy(gameObject, 3); // Remove the enemy from the scene after 3 seconds
+        if (respawn && AllowRespawn)
+        {
+            EnemyRespawnManager.Schedule(this, corpseDuration, respawnDelay); // ซ่อนศพ แล้วเกิดใหม่ทีหลัง
+        }
+        else
+        {
+            Destroy(gameObject, corpseDuration); // ไม่เกิดใหม่: ลบออกจากซีน
+        }
+    }
+
+    // ลูกหลาน override ได้ (BossEnemy ปิดไว้: บอสตายแล้วไม่เกิดใหม่)
+    protected virtual bool AllowRespawn => true;
+
+    // เกิดใหม่ที่จุดเดิม เลือดเต็ม สถานะเริ่มต้นใหม่ทั้งหมด (EnemyRespawnManager เรียก)
+    public virtual void Respawn()
+    {
+        gameObject.SetActive(true);
+
+        transform.SetPositionAndRotation(spawnPosition, spawnRotation);
+        if (agent != null)
+        {
+            agent.enabled = true;
+            agent.Warp(spawnPosition);
+            agent.speed = baseAgentSpeed;
+            agent.isStopped = false;
+            agent.ResetPath();
+        }
+
+        foreach (Collider collider in GetComponentsInChildren<Collider>(true))
+        {
+            collider.enabled = true;
+        }
+
+        Hp = MaxHp;
+        damageMultiplier = 1f;
+        attackSpeedMultiplier = 1f;
+        knockbackVelocity = Vector3.zero;
+        stunned = false;
+        staggerImmuneUntil = 0f;
+        lastAttackTime = float.NegativeInfinity;
+        waitingForAnimation = false;
+        attackAnimationDone = false;
+        HideTelegraph();
+
+        if (animator != null)
+        {
+            animator.Rebind(); // ล้างท่าตายค้าง
+            animator.Update(0f);
+        }
+
+        enabled = true;
+        if (player == null) player = FindFirstObjectByType<Player>();
+        currentState = null;
+        TransitionTo(CreateInitialState());
+        SetMovementState(0);
     }
 
     private void OnDrawGizmosSelected()

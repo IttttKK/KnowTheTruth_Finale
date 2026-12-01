@@ -15,6 +15,8 @@ public class InventoryUI : MonoBehaviour
     private Image detailIcon;
     private TMP_Text detailText;
     private TMP_Text statsText;
+    private Button unequipWeaponButton;
+    private Button unequipOffHandButton;
     private Button actionButton;
     private Button dropButton;
     private Button dropAllButton;
@@ -61,8 +63,14 @@ public class InventoryUI : MonoBehaviour
         dropButton = RuntimeUI.CreateButton(dropRow, "Drop", OnDropClicked, 48f, 22f);
         dropAllButton = RuntimeUI.CreateButton(dropRow, "Drop All", OnDropAllClicked, 48f, 22f);
 
-        RectTransform statsArea = RuntimeUI.CreateRect(panel, "Stats", new Vector2(0.02f, 0.02f), new Vector2(0.98f, 0.18f));
+        RectTransform statsArea = RuntimeUI.CreateRect(panel, "Stats", new Vector2(0.02f, 0.02f), new Vector2(0.7f, 0.18f));
         statsText = RuntimeUI.CreateFilledText(statsArea, "", 24, TextAlignmentOptions.Left);
+
+        // ปุ่มถอดอุปกรณ์ (ขวาล่าง)
+        RectTransform unequipArea = RuntimeUI.CreateRect(panel, "Unequip", new Vector2(0.72f, 0.03f), new Vector2(0.98f, 0.17f));
+        RuntimeUI.AddVerticalLayout(unequipArea, 6f, 0f);
+        unequipWeaponButton = RuntimeUI.CreateButton(unequipArea, "Unequip Weapon", OnUnequipWeapon, 40f, 20f);
+        unequipOffHandButton = RuntimeUI.CreateButton(unequipArea, "Unequip Off-hand", OnUnequipOffHand, 40f, 20f);
 
         root.SetActive(false);
     }
@@ -114,6 +122,20 @@ public class InventoryUI : MonoBehaviour
         if (player == null || selected == null) return;
         player.Inventory.Use(selected);
         Refresh(); // รีเฟรชซ้ำหลังใช้ เพราะผลของไอเทม (เช่น HP) เกิดหลังกระเป๋าเปลี่ยน
+    }
+
+    private void OnUnequipWeapon()
+    {
+        if (player == null) return;
+        player.UnequipMainHand();
+        Refresh();
+    }
+
+    private void OnUnequipOffHand()
+    {
+        if (player == null) return;
+        player.UnequipOffHand();
+        Refresh();
     }
 
     private void OnDropClicked()
@@ -234,6 +256,9 @@ public class InventoryUI : MonoBehaviour
         string shield = player.EquippedShield != null ? player.EquippedShield.itemName : "-"; // ช่องมือซ้าย: โล่ หรืออาวุธคู่
         string levelText = gm != null ? $"Lv {gm.Level}    " : "";
         string goldText = gm != null ? $"    Gold {gm.Gold}" : "";
+        unequipWeaponButton.interactable = player.EquippedWeapon != null;
+        unequipOffHandButton.interactable = player.EquippedShield != null;
+
         statsText.text = $"{levelText}HP {player.Hp}/{player.MaxHp}    ATK {player.AttackPoints}    DEF {player.DefensePoints}{goldText}\n" +
                          $"Weapon: {weapon}    Off-hand: {shield}{(player.IsDualWielding ? "  <color=#FC8>(Dual Wield)</color>" : "")}";
     }

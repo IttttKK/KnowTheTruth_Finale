@@ -15,8 +15,28 @@ MonoBehaviour:
   itemName: Pridwen
   icon: {fileID: -2081245629, guid: 132358e9bf26b60458b731bf001e31db, type: 3}
   description: The legendary Shield of King Arthur.
-  value: 10
+  value: 99999
   slot: 1
   bonusAttack: 0
   bonusDefense: 99999
   modelPrefab: {fileID: 2495695665250258272, guid: f86f26a978127384b85b71f1235c8ef2, type: 3}
+  holdInLeftHand: 0
+  modelPositionOffset: {x: 0, y: 0, z: 0}
+  modelRotationOffset: {x: 0, y: 0, z: 0}
+  weaponType: 0
+  attackCooldown: 0
+  attackTrigger: Attack
+  animatorOverride: {fileID: 0}
+  dualWield: 0
+  dualWieldAttackSpeedBonus: 0.3
+  dualWieldLifeStealPercent: 1
+  offHandRotationOffset: {x: 0, y: 0, z: 0}
+  manaOnHit: 0
+  damageMultiplier: 1
+  projectileSpeed: 18
+  projectileRange: 14
+  manaPerShot: 0
+  fireDelay: 0
+  projectilePrefab: {fileID: 0}
+  projectileColor: {r: 0.85, g: 0.7, b: 0.45, a: 1}
+  skills: []

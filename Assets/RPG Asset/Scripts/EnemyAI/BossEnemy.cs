@@ -26,10 +26,24 @@ public class BossEnemy : Enemy
     [SerializeField] private GameObject[] deathDrops;
     [SerializeField] private bool winOnDeath = false;
 
+    [Header("Boss — Respawn")]
+    [Tooltip("บอสเกิดใหม่หลังตายไหม (ค่าเริ่มต้น: ไม่เกิดใหม่)")]
+    [SerializeField] private bool bossCanRespawn = false;
+
     private int attackCount;
     private bool isSlam;
     private bool enraged;
     private AttackHitbox[] bossHitboxes;
+
+    protected override bool AllowRespawn => bossCanRespawn;
+
+    public override void Respawn()
+    {
+        enraged = false;
+        attackCount = 0;
+        isSlam = false;
+        base.Respawn();
+    }
 
     protected override void BeginAttackPlan()
     {

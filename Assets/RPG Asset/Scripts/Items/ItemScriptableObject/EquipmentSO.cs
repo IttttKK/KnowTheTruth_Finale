@@ -30,6 +30,8 @@ public class EquipmentSO : ItemSO
     [Min(0f)] public float attackCooldown = 0f;
     [Tooltip("ชื่อ Trigger ใน Animator ตอนโจมตีปกติ (ไม่มี parameter นี้ = ใช้ \"Attack\")")]
     public string attackTrigger = "Attack";
+    [Tooltip("(ไม่บังคับ) Animator Override Controller ของอาวุธนี้: สลับคลิป ยืน/เดิน/วิ่ง/ตี ทั้งชุดตอนถืออาวุธนี้ ไม่ใส่ = ใช้ Controller ปกติของ Player")]
+    public AnimatorOverrideController animatorOverride;
     [Header("Dual Wield — ถืออาวุธคู่ (มือขวา + มือซ้าย)")]
     [Tooltip("ถือคู่ได้: ถืออาวุธนี้ที่มือขวาอยู่แล้ว สวมอาวุธ Dual Wield อีกชิ้น = ไปอยู่มือซ้าย (แทนช่องโล่)")]
     public bool dualWield = false;

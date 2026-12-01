@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2e9ce67105f056445b78f91e39288200, type: 3}
   m_Name: RedPotion
   m_EditorClassIdentifier: 
-  itemName: RedPotion
+  itemName: MediumPotion
   icon: {fileID: 994223573, guid: 132358e9bf26b60458b731bf001e31db, type: 3}
-  description: Restore HP 20
-  value: 10
+  description: Restore HP 25%
+  value: 25
   healPercent: 25
