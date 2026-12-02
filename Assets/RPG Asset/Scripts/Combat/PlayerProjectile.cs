@@ -46,7 +46,7 @@ public class PlayerProjectile : MonoBehaviour
                 ? new Vector3(0.07f, 0.07f, 0.75f) * size
                 : Vector3.one * 0.35f * size;
             Renderer rend = body.GetComponent<Renderer>();
-            if (rend != null) rend.material.color = color;
+            RuntimeMaterials.Apply(rend, color, true, 1.5f); // วัสดุ URP (ไม่เป็นสีม่วงในไฟล์ Build)
         }
 
         PlayerProjectile projectile = go.GetComponent<PlayerProjectile>();
@@ -163,7 +163,7 @@ public class PlayerProjectile : MonoBehaviour
         Renderer rend = fx.GetComponent<Renderer>();
         if (rend != null)
         {
-            rend.material.color = color;
+            RuntimeMaterials.Apply(rend, color, true, 1.5f);
             rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
         fx.AddComponent<SkillBurstFx>().Play(radius, duration);

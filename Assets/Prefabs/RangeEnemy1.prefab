@@ -9,11 +9,6 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2289404437835251137}
-  - component: {fileID: 5195334143768046573}
-  - component: {fileID: 288099502599789619}
-  - component: {fileID: 7680305835387385218}
-  - component: {fileID: 5121565852877988979}
-  - component: {fileID: 5740838294296150417}
   m_Layer: 0
   m_Name: RangeEnemy1
   m_TagString: Untagged
@@ -37,135 +32,6 @@ Transform:
   - {fileID: 3834053632877230827}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: -92.496, z: 0}
---- !u!195 &5195334143768046573
-NavMeshAgent:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2708537021998637829}
-  m_Enabled: 0
-  m_AgentTypeID: 0
-  m_Radius: 0.5
-  m_Speed: 3.5
-  m_Acceleration: 8
-  avoidancePriority: 50
-  m_AngularSpeed: 120
-  m_StoppingDistance: 0
-  m_AutoTraverseOffMeshLink: 1
-  m_AutoBraking: 1
-  m_AutoRepath: 1
-  m_Height: 2
-  m_BaseOffset: 0
-  m_WalkableMask: 4294967295
-  m_ObstacleAvoidanceType: 4
---- !u!114 &288099502599789619
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2708537021998637829}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: da2e6f74b3509504cba1fa0a75a815dc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  identityName: RangeLava
-  positionX: 0
-  positionZ: 0
-  maxHp: 80
-  hp: 0
-  attackPoints: 20
-  defensePoints: 0
-  enemyType: Ranger
-  experienceReward: 100
-  minGoldDrop: 5
-  maxGoldDrop: 15
-  visionRange: 10
-  attackRange: 8
-  attackCooldown: 1.5
-  rangeHysteresis: 1.5
-  turnSpeed: 10
-  ignoreHeight: 0
-  attackWindup: 0.5
-  interruptible: 1
-  knockbackResistance: 0
-  knockbackDecay: 25
-  stunDuration: 0.25
-  armorStartProgress: 0.5
-  staggerImmunity: 0.8
-  speedParameter: 
-  useAnimationHitbox: 0
-  maxAttackAnimationTime: 1.5
-  debugAI: 0
-  debugStateName: 
-  healthBarWidth: 1.2
-  healthBarHeight: 2.2
-  respawn: 1
-  respawnDelay: 30
-  corpseDuration: 3
-  lostSightBehavior: 0
-  patrolPoints: []
-  projectilePrefab: {fileID: 0}
-  muzzle: {fileID: 1488207808845459501}
-  projectileSpeed: 10
-  projectileLifetime: 3
-  projectileColor: {r: 1, g: 0.5, b: 0.1, a: 1}
-  fireOnAnimationEvent: 1
-  fallbackFireDelay: 1.5
-  aimAtFireTime: 1
---- !u!114 &7680305835387385218
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2708537021998637829}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1f7287adeae28f946b252400b5492ab2, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  width: 1.2
-  height: 0.12
-  heightOffset: 2.2
-  hideWhenFull: 1
---- !u!136 &5121565852877988979
-CapsuleCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2708537021998637829}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 0
-  serializedVersion: 2
-  m_Radius: 0.5
-  m_Height: 1.5762577
-  m_Direction: 1
-  m_Center: {x: 0, y: 0.87256527, z: 0}
---- !u!114 &5740838294296150417
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2708537021998637829}
-  m_Enabled: 0
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 544bc4860d529bd4e93f5e441e12532b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1 &4422863703834334014
 GameObject:
   m_ObjectHideFlags: 0
@@ -350,11 +216,11 @@ MonoBehaviour:
   positionZ: 0
   maxHp: 100
   hp: 0
-  attackPoints: 50
+  attackPoints: 30
   defensePoints: 0
-  enemyType: adsddsa
+  enemyType: Ranger
   experienceReward: 100
-  minGoldDrop: 5
+  minGoldDrop: 10
   maxGoldDrop: 15
   visionRange: 10
   attackRange: 10

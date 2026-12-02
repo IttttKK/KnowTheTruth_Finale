@@ -13,13 +13,13 @@ MonoBehaviour:
   m_Name: KnightPlate
   m_EditorClassIdentifier: 
   itemName: Knight Plate
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 0161855221fea1d4a838fa168e345120, type: 3}
   description: Heavy plate armor for the front line.
   value: 180
   slot: 1
-  bonusMaxHp: 40
+  bonusMaxHp: 100
   bonusAttack: 0
-  bonusDefense: 3
-  attackSpeedBonus: 0.0
-  cooldownReduction: 0.0
-  manaRegenBonus: 0.0
+  bonusDefense: 10
+  attackSpeedBonus: 0.1
+  cooldownReduction: 0
+  manaRegenBonus: 0

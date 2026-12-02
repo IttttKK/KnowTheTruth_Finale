@@ -15,16 +15,16 @@ MonoBehaviour:
   itemName: Hunter Bow
   icon: {fileID: -1730254177, guid: 132358e9bf26b60458b731bf001e31db, type: 3}
   description: A light bow. Click to shoot arrows toward the mouse.
-  value: 40
+  value: 100
   slot: 0
-  bonusAttack: 6
+  bonusAttack: 40
   bonusDefense: 0
   modelPrefab: {fileID: 6957463956863640431, guid: 7076aac120d89da4996ba4b35f82f8f4, type: 3}
   holdInLeftHand: 1
   modelPositionOffset: {x: 0, y: 0, z: 0}
   modelRotationOffset: {x: 0, y: 160, z: 0}
   weaponType: 1
-  attackCooldown: 0.8
+  attackCooldown: 0.5
   attackTrigger: Shoot
   animatorOverride: {fileID: 0}
   dualWield: 0

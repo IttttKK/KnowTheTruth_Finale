@@ -17,7 +17,7 @@ MonoBehaviour:
   description: A battle axe. Equip two to dual wield for faster swings and lifesteal.
   value: 100
   slot: 0
-  bonusAttack: 15
+  bonusAttack: 30
   bonusDefense: 0
   modelPrefab: {fileID: 5006628123604613708, guid: 11998c619d079274db239c25850ef5bc, type: 3}
   holdInLeftHand: 0
@@ -29,7 +29,7 @@ MonoBehaviour:
   animatorOverride: {fileID: 0}
   dualWield: 1
   dualWieldAttackSpeedBonus: 0.3
-  dualWieldLifeStealPercent: 1
+  dualWieldLifeStealPercent: 3
   offHandRotationOffset: {x: 0, y: 0, z: 0}
   manaOnHit: 0
   damageMultiplier: 1

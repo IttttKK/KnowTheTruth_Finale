@@ -47,10 +47,7 @@ public class WarpVfx : MonoBehaviour
         if (rend != null)
         {
             rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            Material mat = rend.material;
-            mat.color = color;
-            mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", color * 2.5f);
+            RuntimeMaterials.Apply(rend, color, true, 2.5f);
         }
         beam = cylinder.transform;
 
@@ -59,9 +56,8 @@ public class WarpVfx : MonoBehaviour
 
     private void BuildSparks(Color color, float scale)
     {
-        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-        if (shader == null) shader = Shader.Find("Sprites/Default");
-        if (shader == null) return; // หา shader ไม่เจอ (บาง build) ก็ข้ามประกายไป ยังมีลำแสงกับวงพลัง
+        Material particleMaterial = RuntimeMaterials.Particle; // จาก Resources (มีในไฟล์ Build เสมอ)
+        if (particleMaterial == null) return; // ยังไม่ได้สร้างวัสดุ: ข้ามประกายไป ยังมีลำแสงกับวงพลัง
 
         GameObject go = new GameObject("Sparks");
         go.transform.SetParent(transform, false);
@@ -101,7 +97,7 @@ public class WarpVfx : MonoBehaviour
         size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0f));
 
         ParticleSystemRenderer psr = go.GetComponent<ParticleSystemRenderer>();
-        psr.material = new Material(shader);
+        psr.sharedMaterial = particleMaterial;
         psr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
         ps.Play();

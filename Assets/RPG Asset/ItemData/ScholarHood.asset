@@ -13,13 +13,13 @@ MonoBehaviour:
   m_Name: ScholarHood
   m_EditorClassIdentifier: 
   itemName: Scholar's Hood
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 545e606a1b3e77d4999432262b993f7a, type: 3}
   description: A soft hood that clears the mind.
   value: 120
   slot: 0
-  bonusMaxHp: 0
+  bonusMaxHp: 20
   bonusAttack: 0
-  bonusDefense: 0
-  attackSpeedBonus: 0.0
-  cooldownReduction: 0.15
-  manaRegenBonus: 2.0
+  bonusDefense: 5
+  attackSpeedBonus: 0
+  cooldownReduction: 0.3
+  manaRegenBonus: 2

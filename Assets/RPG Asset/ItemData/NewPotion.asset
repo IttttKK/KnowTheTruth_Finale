@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2e9ce67105f056445b78f91e39288200, type: 3}
   m_Name: NewPotion
   m_EditorClassIdentifier: 
-  itemName: New Item
-  icon: {fileID: 0}
+  itemName: ExpiredPotion
+  icon: {fileID: -241880949, guid: 847f3e08157367e458aec63415b2d664, type: 3}
   description: 
   value: 10
-  healPercent: 25
+  healPercent: 1

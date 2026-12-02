@@ -29,7 +29,7 @@ public class Projectile : MonoBehaviour
             Destroy(go.GetComponent<Collider>()); // ตรวจชนเองใน Update
 
             Renderer rend = go.GetComponent<Renderer>();
-            if (rend != null) rend.material.color = color;
+            RuntimeMaterials.Apply(rend, color, true, 1.5f); // วัสดุ URP (ไม่เป็นสีม่วงในไฟล์ Build)
         }
 
         Projectile projectile = go.GetComponent<Projectile>();

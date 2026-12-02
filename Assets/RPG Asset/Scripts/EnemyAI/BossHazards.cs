@@ -139,10 +139,8 @@ public class LavaRock : MonoBehaviour
         Renderer rend = go.GetComponent<Renderer>();
         if (rend != null)
         {
-            Material mat = rend.material;
-            mat.color = Color.Lerp(color, Color.black, 0.35f);
-            mat.EnableKeyword("_EMISSION");
-            mat.SetColor("_EmissionColor", color * 2f);
+            Material mat = RuntimeMaterials.Apply(rend, Color.Lerp(color, Color.black, 0.35f), true, 2f);
+            if (mat != null && mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", color * 2f);
             rend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
         }
         rock = go.transform;

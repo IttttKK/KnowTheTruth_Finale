@@ -54,7 +54,7 @@ public class WorldItemDrop : MonoBehaviour, IInteractable, IInteractPrompt
             cube.transform.SetParent(transform, false);
             cube.transform.localScale = Vector3.one * 0.35f;
             Renderer r = cube.GetComponent<Renderer>();
-            r.material.color = new Color(1f, 0.8f, 0.3f);
+            RuntimeMaterials.Apply(r, new Color(1f, 0.8f, 0.3f));
             visual = cube.transform;
         }
         visual.localPosition = new Vector3(0f, 0.5f, 0f);
