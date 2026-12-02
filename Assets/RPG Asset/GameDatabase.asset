@@ -23,6 +23,13 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 372b1b940f19ecd4db2819038e82ec61, type: 2}
   - {fileID: 11400000, guid: f4539cca3c5042228f4307add073f364, type: 2}
   - {fileID: 11400000, guid: 11bb816853324ae9a77b4bdeff523407, type: 2}
+  - {fileID: 11400000, guid: 3884a5e2cca4a8048997b779750be7ac, type: 2}
+  - {fileID: 11400000, guid: a5c281ba45b34264ba5cec15d2022032, type: 2}
+  - {fileID: 11400000, guid: 2dd409908f755814d812815013900768, type: 2}
+  - {fileID: 11400000, guid: a48e9c4386c54f58ae1f51cb4c09223c, type: 2}
+  - {fileID: 11400000, guid: f8f48e87c5604d818d162e9edaaa9424, type: 2}
+  - {fileID: 11400000, guid: 411740063b8a4a07b310304412e17250, type: 2}
   quests:
   - {fileID: 11400000, guid: 7356a8f7d61bf294bb38c4fe02fb81d7, type: 2}
   - {fileID: 11400000, guid: 3474175f1b5f60c49ab9c67020d0d73c, type: 2}
+  - {fileID: 11400000, guid: 5cee6e6f40b5e50428773378fad3e04d, type: 2}
