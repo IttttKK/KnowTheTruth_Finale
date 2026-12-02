@@ -265,6 +265,7 @@ public class GameManager : MonoBehaviour
 
         data.unlockedDoors = LockedDoor.ExportUnlocked();
         data.activatedWarps = WarpPillar.ExportActivated();
+        data.collectedPickups = ItemPickup.ExportCollected();
 
         SaveSystem.Save(data);
         FloatingText.Spawn(player.transform.position + Vector3.up * 2.2f, "Game Saved", Color.cyan, 5f, 1.2f);
@@ -324,6 +325,7 @@ public class GameManager : MonoBehaviour
         QuestManager.Instance?.Import(data.quests, database);
         LockedDoor.ImportUnlocked(data.unlockedDoors);
         WarpPillar.ImportActivated(data.activatedWarps);
+        ItemPickup.ImportCollected(data.collectedPickups);
 
         UIManager.Instance?.UpdateExpUI(experiencePoints, ExpToNextLevel);
         UIManager.Instance?.UpdateLevelUI(level);

@@ -107,6 +107,7 @@ public class MainMenu : MonoBehaviour
         SaveSystem.PendingLoad = false;
         LockedDoor.ClearUnlocked();
         WarpPillar.ClearActivated();
+        ItemPickup.ClearCollected();
         GameMenu.LoadScene(gameSceneName);
     }
 

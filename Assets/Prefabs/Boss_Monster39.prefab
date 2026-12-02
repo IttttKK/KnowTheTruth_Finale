@@ -111,6 +111,23 @@ MonoBehaviour:
   enrageDamageMultiplier: 1.25
   enrageAttackSpeed: 1.4
   enrageMoveSpeed: 1.3
+  lootTable:
+  - item: {fileID: 11400000, guid: a5c281ba45b34264ba5cec15d2022032, type: 2}
+    minAmount: 1
+    maxAmount: 1
+    chance: 1
+  - item: {fileID: 11400000, guid: b1ec78965b20557459d6dbf0c99bad3d, type: 2}
+    minAmount: 2
+    maxAmount: 3
+    chance: 1
+  - item: {fileID: 11400000, guid: 57575405c1f3ab24aa44d46ccce297dd, type: 2}
+    minAmount: 1
+    maxAmount: 1
+    chance: 0.35
+  bonusLootPool:
+  - {fileID: 11400000, guid: 411740063b8a4a07b310304412e17250, type: 2}
+  - {fileID: 11400000, guid: f8f48e87c5604d818d162e9edaaa9424, type: 2}
+  lootScatterRadius: 2
   deathDrops: []
   winOnDeath: 0
   minionPrefabs:

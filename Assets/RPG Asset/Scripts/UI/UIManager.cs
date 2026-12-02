@@ -33,8 +33,13 @@ public class UIManager : MonoBehaviour
     [SerializeField] private TMP_Text lifeText;
 
     [Header("End Game Panels UI")]
+    [Tooltip("Panel ที่โชว์ตอนชนะ (ปิดไว้ใน Scene) ใส่ปุ่ม + สคริปต์ EndPanelButtons เองได้ ถ้าไม่มีปุ่ม จะใช้ปุ่มที่ GameMenu สร้างให้")]
     [SerializeField] private GameObject winPanel;
+    [Tooltip("Panel ที่โชว์ตอนแพ้ (ชีวิตหมด) ปิดไว้ใน Scene")]
     [SerializeField] private GameObject losePanel;
+
+    public GameObject WinPanel => winPanel;
+    public GameObject LosePanel => losePanel;
 
     public void UpdateHealthUI(int currentHp, int maxHp)
     {

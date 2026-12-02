@@ -12,6 +12,8 @@ public class GameMenu : MonoBehaviour
 
     private GameObject pauseRoot;
     private GameObject endRoot;
+    private GameObject endDim;
+    private TMP_Text endTitle;
     private TMP_Text pauseMessage;
     private Button loadButton;
     private Button endLoadButton;
@@ -42,6 +44,12 @@ public class GameMenu : MonoBehaviour
         RuntimeUI.CreateButton(panel, "Quit", QuitGame);
         pauseMessage = RuntimeUI.CreateText(panel, "", 24, TextAlignmentOptions.Center, new Color(1f, 0.9f, 0.5f), 36f);
         pauseRoot.SetActive(false);
+
+        // --- หน้าจบเกมสำรอง: ใช้เมื่อยังไม่ได้ใส่ Win/Lose Panel ใน UIManager ---
+        endDim = RuntimeUI.CreateFullScreenPanel(canvas.transform, "EndDim", RuntimeUI.DimColor).gameObject;
+        RectTransform titleRect = RuntimeUI.CreateRect(endDim.transform, "EndTitle", new Vector2(0f, 0.5f), new Vector2(1f, 0.75f));
+        endTitle = RuntimeUI.CreateFilledText(titleRect, "", 110, TextAlignmentOptions.Center, RuntimeUI.Gold);
+        endDim.SetActive(false);
 
         // --- ปุ่มหลังจบเกม (วางด้านล่างกลางจอ ไม่ทับข้อความ Win/Lose เดิม) ---
         RectTransform endPanel = RuntimeUI.CreateRect(canvas.transform, "EndButtons", new Vector2(0.5f, 0f), new Vector2(0.5f, 0f));
@@ -92,10 +100,24 @@ public class GameMenu : MonoBehaviour
     }
 
     // GameManager เรียกตอนชนะ/แพ้
+    // - ยังไม่ใส่ Panel ใน UIManager → โชว์หน้าจอสำรอง (YOU WIN / GAME OVER) + ปุ่ม
+    // - ใส่ Panel แล้วแต่ไม่มีปุ่มในนั้น → โชว์ Panel ของคุณ + ปุ่มที่สร้างให้ (ล่างกลางจอ)
+    // - Panel มีปุ่มของคุณเองแล้ว → ไม่สร้างปุ่มซ้อน (ผูกปุ่มกับ EndPanelButtons)
     public void ShowEndScreen(bool won)
     {
+        UIManager ui = UIManager.Instance;
+        GameObject custom = ui != null ? (won ? ui.WinPanel : ui.LosePanel) : null;
+        bool customHasButtons = custom != null && custom.GetComponentInChildren<Button>(true) != null;
+
+        if (custom == null)
+        {
+            endTitle.text = won ? "YOU WIN!" : "GAME OVER";
+            endTitle.color = won ? RuntimeUI.Gold : new Color(1f, 0.35f, 0.3f);
+            endDim.SetActive(true);
+        }
+
         endLoadButton.interactable = SaveSystem.HasSave;
-        endRoot.SetActive(true);
+        endRoot.SetActive(!customHasButtons);
     }
 
     private void OnSaveClicked()
@@ -107,21 +129,27 @@ public class GameMenu : MonoBehaviour
 
     private void OnLoadClicked()
     {
+        ContinueFromSave();
+    }
+
+    // ปุ่มจบเกม (ใช้จาก EndPanelButtons ได้)
+    public static void ContinueFromSave()
+    {
         if (!SaveSystem.HasSave) return;
         SaveSystem.PendingLoad = true;
         LoadScene(SceneManager.GetActiveScene().name);
     }
 
-    private void PlayAgain()
+    public static void PlayAgain()
     {
         SaveSystem.PendingLoad = false;
         LoadScene(SceneManager.GetActiveScene().name);
     }
 
-    private void GoToMainMenu()
+    public static void GoToMainMenu()
     {
         SaveSystem.PendingLoad = false;
-        LoadScene(mainMenuSceneName);
+        LoadScene(Instance != null ? Instance.mainMenuSceneName : "MainMenu");
     }
 
     public static void LoadScene(string sceneName)

@@ -71,7 +71,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: da2e6f74b3509504cba1fa0a75a815dc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  identityName: testRange
+  identityName: RangeLava
   positionX: 0
   positionZ: 0
   maxHp: 80

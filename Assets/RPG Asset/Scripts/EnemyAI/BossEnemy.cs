@@ -101,8 +101,24 @@ public class BossEnemy : Enemy
     [SerializeField] private float enrageAttackSpeed = 1.4f;
     [SerializeField] private float enrageMoveSpeed = 1.3f;
 
-    [Header("Boss — Rewards")]
-    [Tooltip("Prefab ของ pickup ที่จะตกเมื่อบอสตาย (เช่น EquipmentPickup, HealthPotion)")]
+    [System.Serializable]
+    public class LootEntry
+    {
+        public ItemSO item;
+        [Min(1)] public int minAmount = 1;
+        [Min(1)] public int maxAmount = 1;
+        [Tooltip("โอกาสตก 1 = ตกแน่นอน, 0.25 = 25%")]
+        [Range(0f, 1f)] public float chance = 1f;
+    }
+
+    [Header("Boss — Rewards (ตกเมื่อตาย)")]
+    [Tooltip("ไอเทมที่ตกตอนตาย ไม่ต้องมี Prefab (ใช้ ItemSO ได้เลย) ผู้เล่นเดินไปกด E เก็บ")]
+    [SerializeField] private LootEntry[] lootTable;
+    [Tooltip("สุ่มตกเพิ่ม 1 ชิ้นจากลิสต์นี้เสมอ (เช่น ของหายาก) เว้นว่าง = ไม่มี")]
+    [SerializeField] private ItemSO[] bonusLootPool;
+    [Tooltip("ของตกกระจายรอบตัวบอสในรัศมีนี้")]
+    [SerializeField] private float lootScatterRadius = 2f;
+    [Tooltip("(ไม่บังคับ) Prefab ของ pickup ที่จะตกเพิ่ม (เช่น EquipmentPickup, HealthPotion, ItemPickup)")]
     [SerializeField] private GameObject[] deathDrops;
     [SerializeField] private bool winOnDeath = false;
 
@@ -637,20 +653,66 @@ public class BossEnemy : Enemy
             minions.Clear();
         }
 
-        if (deathDrops != null)
-        {
-            foreach (GameObject prefab in deathDrops)
-            {
-                if (prefab == null) continue;
-                Vector2 offset = Random.insideUnitCircle * 1.2f;
-                Instantiate(prefab, transform.position + new Vector3(offset.x, 0.5f, offset.y), Quaternion.identity);
-            }
-        }
+        DropLoot();
 
         if (winOnDeath)
         {
             GameManager.Instance?.EnterWinZone();
         }
+    }
+
+    // ของรางวัล: ตกเป็นของบนพื้นรอบตัวบอส (กด E เก็บ) อยู่จนกว่าจะเปลี่ยนซีน
+    private void DropLoot()
+    {
+        List<(ItemSO item, int amount)> drops = new List<(ItemSO, int)>();
+        if (lootTable != null)
+        {
+            foreach (LootEntry entry in lootTable)
+            {
+                if (entry == null || entry.item == null || Random.value > entry.chance) continue;
+                int amount = Random.Range(entry.minAmount, Mathf.Max(entry.minAmount, entry.maxAmount) + 1);
+                drops.Add((entry.item, amount));
+            }
+        }
+        if (bonusLootPool != null)
+        {
+            List<ItemSO> pool = new List<ItemSO>();
+            foreach (ItemSO item in bonusLootPool) if (item != null) pool.Add(item);
+            if (pool.Count > 0) drops.Add((pool[Random.Range(0, pool.Count)], 1));
+        }
+
+        int prefabCount = 0;
+        if (deathDrops != null) foreach (GameObject p in deathDrops) if (p != null) prefabCount++;
+        int total = drops.Count + prefabCount;
+        if (total == 0) return;
+
+        int index = 0;
+        foreach (var drop in drops)
+        {
+            WorldItemDrop.Spawn(drop.item, drop.amount, LootPosition(index++, total), 0f);
+        }
+        if (deathDrops != null)
+        {
+            foreach (GameObject prefab in deathDrops)
+            {
+                if (prefab != null) Instantiate(prefab, LootPosition(index++, total) + Vector3.up * 0.3f, Quaternion.identity);
+            }
+        }
+
+        PlayerProjectile.SpawnBurst(transform.position, lootScatterRadius + 0.5f, new Color(1f, 0.85f, 0.3f), 0.5f);
+        FloatingText.Spawn(transform.position + Vector3.up * (HealthBarHeight + 0.8f), "LOOT!", new Color(1f, 0.85f, 0.3f), 7f, 1.6f);
+        AudioManager.Play(Sfx.ChestOpen);
+    }
+
+    // วางเป็นวงรอบตัวบอส บนพื้นที่เดินได้ (NavMesh)
+    private Vector3 LootPosition(int index, int total)
+    {
+        float angle = (index * 360f / Mathf.Max(1, total) + 15f) * Mathf.Deg2Rad;
+        float radius = total == 1 ? 0.8f : lootScatterRadius;
+        Vector3 p = transform.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+        if (NavMesh.SamplePosition(p, out NavMeshHit hit, 2f, NavMesh.AllAreas)) return hit.position;
+        if (NavMesh.SamplePosition(transform.position, out hit, 2f, NavMesh.AllAreas)) return hit.position;
+        return transform.position;
     }
 
     public override void Respawn()

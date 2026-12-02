@@ -26,6 +26,16 @@ public class LockedDoor : Identity, IInteractable, IInteractPrompt
     [SerializeField] private bool startLocked = true;
     [Tooltip("ปลดล็อคแล้วเปิดประตูทันที")]
     [SerializeField] private bool openOnUnlock = true;
+    [Header("หายไปหลังปลดล็อค")]
+    [Tooltip("ปลดล็อคแล้วประตูหายไปเลย (SetActive false) แทนการเปิด/ปิด และโหลดเซฟแล้วก็ยังหายอยู่")]
+    [SerializeField] private bool disableOnUnlock = false;
+    [Tooltip("(ไม่บังคับ) GameObject ที่จะปิด ไม่ใส่ = ปิดประตูนี้ทั้งก้อน")]
+    [SerializeField] private GameObject disableTarget;
+    [Tooltip("รอกี่วินาทีหลังปลดล็อคก่อนหายไป (ให้ข้อความ Unlocked! / เสียง ทันเล่น)")]
+    [SerializeField, Min(0f)] private float disableDelay = 0.3f;
+    [Tooltip("(ไม่บังคับ) เอฟเฟกต์ตอนหายไป เช่น ฝุ่น/ประกาย (Prefab)")]
+    [SerializeField] private GameObject disableEffect;
+
     [Tooltip("ID สำหรับเซฟ ห้ามซ้ำกับประตูอื่น เว้นว่าง = ใช้ชื่อซีน + ชื่อ + ตำแหน่ง (ถ้าย้ายประตูทีหลัง เซฟเก่าจะจำไม่ได้)")]
     [SerializeField] private string saveId;
 
@@ -73,6 +83,30 @@ public class LockedDoor : Identity, IInteractable, IInteractPrompt
         isLocked = startLocked && requiredKey != null && !unlockedIds.Contains(Id);
     }
 
+    private void Start()
+    {
+        // โหลดเซฟ/กลับเข้าซีน: ประตูที่เคยปลดแล้ว → หายไปเลย
+        if (disableOnUnlock && requiredKey != null && unlockedIds.Contains(Id)) DisableNow(false);
+    }
+
+    private GameObject DisableTargetObject => disableTarget != null ? disableTarget : gameObject;
+
+    private void DisableNow(bool playEffect)
+    {
+        GameObject target = DisableTargetObject;
+        if (playEffect && disableEffect != null)
+        {
+            Destroy(Instantiate(disableEffect, target.transform.position, target.transform.rotation), 5f);
+        }
+        target.SetActive(false);
+    }
+
+    private IEnumerator DisableAfterDelay()
+    {
+        if (disableDelay > 0f) yield return new WaitForSeconds(disableDelay);
+        DisableNow(true);
+    }
+
     // ---------- ป้าย ----------
 
     public string InteractPrompt
@@ -85,6 +119,7 @@ public class LockedDoor : Identity, IInteractable, IInteractPrompt
                 bool hasKey = cachedPlayer != null && cachedPlayer.Inventory.Count(requiredKey) > 0;
                 return string.Format(hasKey ? unlockPrompt : lockedPrompt, KeyName);
             }
+            if (disableOnUnlock) return null; // กำลังจะหายไป
             if (isOpen && !canClose) return null;
             return isOpen ? closePrompt : openPrompt;
         }
@@ -110,10 +145,17 @@ public class LockedDoor : Identity, IInteractable, IInteractPrompt
             FloatingText.Spawn(transform.position + Vector3.up * 2.2f, "Unlocked!", new Color(1f, 0.9f, 0.4f), 5f, 1.2f);
             AudioManager.Play(Sfx.ChestOpen);
 
+            if (disableOnUnlock)
+            {
+                if (blockingCollider != null) blockingCollider.enabled = false; // เดินผ่านได้ทันทีระหว่างรอหาย
+                StartCoroutine(DisableAfterDelay());
+                return;
+            }
             if (openOnUnlock) SetOpen(true);
             return;
         }
 
+        if (disableOnUnlock) return;
         if (isOpen && !canClose) return;
         SetOpen(!isOpen);
     }
@@ -170,6 +212,7 @@ public class LockedDoor : Identity, IInteractable, IInteractPrompt
         foreach (LockedDoor door in FindObjectsByType<LockedDoor>(FindObjectsSortMode.None))
         {
             if (door.isLocked && unlockedIds.Contains(door.Id)) door.isLocked = false;
+            if (door.disableOnUnlock && door.requiredKey != null && unlockedIds.Contains(door.Id)) door.DisableNow(false);
         }
     }
 

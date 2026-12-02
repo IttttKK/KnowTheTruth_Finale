@@ -40,4 +40,5 @@ public class SaveData
     public List<QuestSave> quests = new List<QuestSave>();
     public List<string> unlockedDoors = new List<string>(); // ประตูล็อคที่ปลดแล้ว (LockedDoor)
     public List<string> activatedWarps = new List<string>(); // เสาวาร์ปที่เปิดแล้ว (WarpPillar)
+    public List<string> collectedPickups = new List<string>(); // ของในฉากที่เก็บไปแล้ว (ItemPickup)
 }
