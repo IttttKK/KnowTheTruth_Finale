@@ -12,14 +12,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fb88a4ef6df26694dba4891b8f3a1696, type: 3}
   m_Name: KillRanger
   m_EditorClassIdentifier: 
-  questTitle: New Quest
-  description: 
+  questTitle: Oh that a Ranger!!!
+  description: Kill 4 Ranger
   completeText: Thank you for your help!
   type: 0
-  targetEnemyType: 
+  targetEnemyType: Ranger
   targetItem: {fileID: 0}
-  requiredAmount: 3
+  requiredAmount: 4
   autoComplete: 1
-  rewardGold: 50
-  rewardExp: 100
-  rewardItem: {fileID: 0}
+  rewardGold: 100
+  rewardExp: 500
+  rewardItem: {fileID: 11400000, guid: b1ec78965b20557459d6dbf0c99bad3d, type: 2}

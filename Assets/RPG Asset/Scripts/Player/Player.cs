@@ -1326,9 +1326,13 @@ public class Player : Character, IAttackAnimationListener
         }
     }
 
+    // ผู้เล่นตาย: ระบบอื่นฟังได้ (เช่น บอสรีเซ็ตเลือดเต็ม)
+    public static event System.Action Died;
+
     public override void Die(Character attacker)
     {
         Debug.Log($"{IdentityName} has died.");
+        Died?.Invoke();
         EndAttack();
         CancelSkill();
         EndAttackBuff();

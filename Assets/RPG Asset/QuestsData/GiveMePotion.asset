@@ -21,7 +21,7 @@ MonoBehaviour:
   targetEnemyType: 
   targetItem: {fileID: 11400000, guid: 2dd409908f755814d812815013900768, type: 2}
   requiredAmount: 1
-  autoComplete: 1
+  autoComplete: 0
   rewardGold: 500
   rewardExp: 1000
   rewardItem: {fileID: 11400000, guid: 11bb816853324ae9a77b4bdeff523407, type: 2}

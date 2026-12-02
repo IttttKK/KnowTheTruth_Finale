@@ -125,6 +125,8 @@ public class BossEnemy : Enemy
     [Header("Boss — Respawn")]
     [Tooltip("บอสเกิดใหม่หลังตายไหม (ค่าเริ่มต้น: ไม่เกิดใหม่)")]
     [SerializeField] private bool bossCanRespawn = false;
+    [Tooltip("ผู้เล่นตาย → บอสเลือดเต็ม กลับจุดเริ่ม หายโกรธ และลูกน้องหายหมด (สู้ใหม่ตั้งแต่ต้น)")]
+    [SerializeField] private bool resetOnPlayerDeath = true;
 
     [Header("Animator")]
     [SerializeField] private string slamTrigger = "Slam";
@@ -644,14 +646,7 @@ public class BossEnemy : Enemy
         base.Die(attacker);
         ClearActiveObjects();
 
-        if (killMinionsOnDeath)
-        {
-            foreach (Enemy minion in minions)
-            {
-                if (minion != null && !minion.IsDead) minion.Die(null); // ไม่ให้รางวัล
-            }
-            minions.Clear();
-        }
+        if (killMinionsOnDeath) KillMinions();
 
         DropLoot();
 
@@ -728,8 +723,38 @@ public class BossEnemy : Enemy
         SetHitboxesSuppressed(false);
     }
 
+    private void KillMinions()
+    {
+        foreach (Enemy minion in minions)
+        {
+            if (minion != null && !minion.IsDead) minion.Die(null); // ไม่ให้รางวัล
+        }
+        minions.Clear();
+    }
+
+    // ---------- ผู้เล่นตาย → รีเซ็ตการต่อสู้ ----------
+
+    private void OnEnable()
+    {
+        Player.Died += OnPlayerDied;
+    }
+
     private void OnDisable()
     {
+        Player.Died -= OnPlayerDied;
         ClearActiveObjects();
+    }
+
+    private void OnPlayerDied()
+    {
+        if (!resetOnPlayerDeath || IsDead || !gameObject.activeInHierarchy) return;
+
+        StopAllCoroutines(); // หยุดท่าที่กำลังเล่น (ชาร์จ / ทุบ / เรียกลูกน้อง)
+        SetCharging(false);
+        KillMinions();
+        Respawn();           // เลือดเต็ม กลับจุดเริ่ม ล้างโหมดโกรธและเวลาท่าพิเศษ
+
+        FloatingText.Spawn(transform.position + Vector3.up * (HealthBarHeight + 0.6f), "HP restored", new Color(1f, 0.45f, 0.35f), 6f, 1.3f);
+        Debug.Log($"{EnemyType} reset: player died");
     }
 }
